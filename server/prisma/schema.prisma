@@ -1,95 +1,268 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
-  url = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
+
 enum Role {
- ADMIN
- MEMBER
+  ADMIN
+  MEMBER
 }
+
 enum SplitType {
- EQUAL
- EXACT
- PERCENT
+  EQUAL
+  EXACT
+  PERCENT
 }
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ExpenseApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
 model User {
- id Int @id @default(autoincrement())
- name String
- email String @unique
- passwordHash String
- createdAt DateTime @default(now())
- memberships GroupMember[]
- paidExpenses Expense[] @relation("PaidExpenses")
- createdExpenses Expense[] @relation("CreatedExpenses")
- createdGroups Group[] @relation("CreatedGroups")
- splits ExpenseSplit[]
+  id                  Int                  @id @default(autoincrement())
+  name                String
+  email               String               @unique
+  phoneNumber         String?
+  passwordHash        String
+  createdAt           DateTime             @default(now())
+  memberships         GroupMember[]
+  paidExpenses        Expense[]            @relation("PaidExpenses")
+  createdExpenses     Expense[]            @relation("CreatedExpenses")
+  createdGroups       Group[]              @relation("CreatedGroups")
+  splits              ExpenseSplit[]
+  passwordResetTokens PasswordResetToken[]
+  notifications       Notification[]
+  recurringExpenses   RecurringExpense[]
 }
+
 model Group {
- id Int @id @default(autoincrement())
- name String
- description String?
- createdById Int
- createdBy User @relation("CreatedGroups", fields: [createdById], references: [id])
- createdAt DateTime @default(now())
- members GroupMember[]
- expenses Expense[]
- settlements Settlement[]
- activities Activity[]
+  id                Int                @id @default(autoincrement())
+  name              String
+  description       String?
+  createdById       Int
+  createdBy         User               @relation("CreatedGroups", fields: [createdById], references: [id])
+  createdAt         DateTime           @default(now())
+  archivedAt        DateTime?
+  members           GroupMember[]
+  expenses          Expense[]
+  settlements       Settlement[]
+  activities        Activity[]
+  recurringExpenses RecurringExpense[]
+  budgets           GroupBudget[]
+  currencyCode      String             @default("INR")
 }
+
+model ExchangeRate {
+  id               Int      @id @default(autoincrement())
+  currencyCode     String
+  baseCurrencyCode String
+  rateMicros       Int
+  updatedAt        DateTime @updatedAt
+
+  @@unique([currencyCode, baseCurrencyCode])
+  @@index([baseCurrencyCode])
+}
+
+model GroupBudget {
+  id         Int      @id @default(autoincrement())
+  groupId    Int
+  category   String
+  limitPaise Int
+  month      DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, category, month])
+  @@index([groupId, month])
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model GroupMember {
- id Int @id @default(autoincrement())
- groupId Int
- userId Int
- role Role @default(MEMBER)
- joinedAt DateTime @default(now())
- group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
- user User @relation(fields: [userId], references: [id], onDelete: Cascade)
- @@unique([groupId, userId])
+  id       Int      @id @default(autoincrement())
+  groupId  Int
+  userId   Int
+  role     Role     @default(MEMBER)
+  joinedAt DateTime @default(now())
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
 }
+
 model Expense {
- id Int @id @default(autoincrement())
- groupId Int
- description String
- amountPaise Int
- category String
- date DateTime
- paidById Int
- createdById Int
- splitType SplitType
- createdAt DateTime @default(now())
- updatedAt DateTime @updatedAt
- group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
- paidBy User @relation("PaidExpenses", fields: [paidById], references: [id])
- createdBy User @relation("CreatedExpenses", fields: [createdById], references: [id])
- splits ExpenseSplit[]
+  id                  Int               @id @default(autoincrement())
+  groupId             Int
+  description         String
+  amountPaise         Int
+  category            String
+  date                DateTime
+  paidById            Int
+  createdById         Int
+  splitType           SplitType
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  group               Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy              User              @relation("PaidExpenses", fields: [paidById], references: [id])
+  createdBy           User              @relation("CreatedExpenses", fields: [createdById], references: [id])
+  splits              ExpenseSplit[]
+  currencyCode        String            @default("INR")
+  originalAmountMinor Int?
+  exchangeRateMicros  Int?
+  receipts            Receipt[]
+  comments            ExpenseComment[]
+  approvals           ExpenseApproval[]
 }
+
+model Receipt {
+  id           Int      @id @default(autoincrement())
+  expenseId    Int
+  filename     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String
+  storageProvider String @default("LOCAL")
+  resourceType String?
+  uploadedById Int
+  createdAt    DateTime @default(now())
+  expense      Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
+}
+
+model ExpenseComment {
+  id        Int      @id @default(autoincrement())
+  expenseId Int
+  authorId  Int
+  body      String
+  createdAt DateTime @default(now())
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId, createdAt])
+}
+
+model ExpenseApproval {
+  id         Int                   @id @default(autoincrement())
+  expenseId  Int
+  reviewerId Int
+  status     ExpenseApprovalStatus
+  note       String?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  expense    Expense               @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@unique([expenseId, reviewerId])
+  @@index([expenseId, status])
+}
+
 model ExpenseSplit {
- id Int @id @default(autoincrement())
- expenseId Int
- userId Int
- sharePaise Int
- percent Int?
- expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
- user User @relation(fields: [userId], references: [id])
+  id         Int     @id @default(autoincrement())
+  expenseId  Int
+  userId     Int
+  sharePaise Int
+  percent    Int?
+  expense    Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user       User    @relation(fields: [userId], references: [id])
 }
+
 model Settlement {
- id Int @id @default(autoincrement())
- groupId Int
- fromUserId Int
- toUserId Int
- amountPaise Int
- note String?
- createdAt DateTime @default(now())
- group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id                  Int      @id @default(autoincrement())
+  groupId             Int
+  fromUserId          Int
+  toUserId            Int
+  amountPaise         Int
+  note                String?
+  createdAt           DateTime @default(now())
+  group               Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  currencyCode        String   @default("INR")
+  originalAmountMinor Int?
+  exchangeRateMicros  Int?
+  payment             Payment?
 }
+
+model Payment {
+  id                Int           @id @default(autoincrement())
+  settlementId      Int?          @unique
+  groupId           Int
+  payerId           Int
+  payeeId           Int
+  amountMinor       Int
+  currencyCode      String
+  provider          String        @default("RAZORPAY")
+  providerPaymentId String?       @unique
+  providerOrderId   String        @unique
+  status            PaymentStatus @default(PENDING)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  settlement        Settlement?   @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+}
+
 model Activity {
- id Int @id @default(autoincrement())
- groupId Int
- actorId Int
- type String
- message String
- createdAt DateTime @default(now())
- group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id        Int      @id @default(autoincrement())
+  groupId   Int
+  actorId   Int
+  type      String
+  message   String
+  createdAt DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  type      String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model RecurringExpense {
+  id           Int                 @id @default(autoincrement())
+  groupId      Int
+  createdById  Int
+  description  String
+  amountPaise  Int
+  category     String
+  paidById     Int
+  splitType    SplitType
+  participants Json
+  frequency    RecurrenceFrequency
+  nextRunAt    DateTime
+  active       Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  group        Group               @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy    User                @relation(fields: [createdById], references: [id])
+
+  @@index([active, nextRunAt])
 }

@@ -64,12 +64,12 @@ describe("LIVE: every button, real server", () => {
     await screen.findByLabelText("Email address");
     assertAlive("footer Sign in instead");
 
-    // Forgot? reveals the reset help panel and can dismiss it again
+    // Forgot? reveals the password reset form and can dismiss it again
     fireEvent.click(screen.getByRole("button", { name: "Forgot?" }));
-    await screen.findByText(/handled by your workspace admin/);
+    await screen.findByLabelText("Email address");
     assertAlive("Forgot?");
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    await waitFor(() => expect(screen.queryByText(/handled by your workspace admin/)).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Email address")).toBeNull());
     assertAlive("Forgot? dismiss");
   }, 60000);
 

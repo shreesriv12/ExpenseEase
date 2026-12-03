@@ -1,6 +1,9 @@
 import { prisma } from "../config/prisma.js";
 import { requireMembership } from "./groups.js";
 import { computeBalances, simplifyDebts } from "./balances.js";
+import { assertGroupWritable } from "./groupAdmin.js";
+import { createNotifications } from "./notifications.js";
+import { convertToGroupCurrency, normalizeCurrency } from "./currencies.js";
 const fail = (status, code, message) =>
   Object.assign(new Error(message), { status, code });
 async function records(groupId, userId) {
@@ -29,6 +32,10 @@ export async function balances(groupId, userId) {
 }
 export async function createSettlement(groupId, actorId, data) {
   await requireMembership(groupId, actorId);
+  await assertGroupWritable(groupId);
+  const currencyCode = normalizeCurrency(data.currencyCode || "INR");
+  const converted = await convertToGroupCurrency(groupId, currencyCode, data.amountPaise);
+  data.amountPaise = converted.baseAmountMinor;
   if (data.fromUserId === data.toUserId)
     throw fail(400, "VALIDATION_ERROR", "Settlement users must differ");
   const members = await prisma.groupMember.findMany({
@@ -36,9 +43,15 @@ export async function createSettlement(groupId, actorId, data) {
   });
   if (members.length !== 2)
     throw fail(400, "INVALID_MEMBER", "Settlement users must be group members");
-  return prisma.$transaction(async (tx) => {
+  const settlement = await prisma.$transaction(async (tx) => {
     const settlement = await tx.settlement.create({
-      data: { groupId, ...data },
+      data: {
+        groupId,
+        ...data,
+        currencyCode,
+        originalAmountMinor: converted.originalAmountMinor,
+        exchangeRateMicros: converted.exchangeRateMicros,
+      },
     });
     await tx.activity.create({
       data: {
@@ -50,6 +63,12 @@ export async function createSettlement(groupId, actorId, data) {
     });
     return settlement;
   });
+  await createNotifications(
+    [data.fromUserId, data.toUserId],
+    "SETTLEMENT_RECORDED",
+    "A settlement was recorded in your group",
+  );
+  return settlement;
 }
 export async function activity(groupId, userId) {
   await requireMembership(groupId, userId);

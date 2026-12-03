@@ -1,0 +1,160 @@
+ExpenseEase Planned Equal Task Allocation
+
+Purpose: This is a planned work breakdown, not Git history or evidence of completed commits.
+Allocation: 148 planned tasks, equally divided as 37 tasks per member (25% each).
+
+SHREEYA SRIVASTAVA (20243267) - GROUPS, MEMBERSHIP, AND INTEGRATION
+1. Define group data model requirements
+2. Design group creation workflow
+3. Implement group creation API
+4. Implement group list API
+5. Implement group details API
+6. Implement group update API
+7. Implement group deletion authorization
+8. Implement member invitation workflow
+9. Implement member addition API
+10. Implement member removal API
+11. Implement membership role checks
+12. Implement group ownership checks
+13. Add group input validation
+14. Add group error responses
+15. Create group creation screen
+16. Create group details screen
+17. Create group members screen
+18. Create member invitation interface
+19. Add member removal control
+20. Add group navigation links
+21. Add group loading state
+22. Add group empty state
+23. Add group error state
+24. Connect group UI to APIs
+25. Connect membership UI to APIs
+26. Test group creation flow
+27. Test group update flow
+28. Test group membership authorization
+29. Test invalid member operations
+30. Review group API documentation
+31. Review group UI accessibility
+32. Integrate group data with dashboard
+33. Integrate group data with expenses
+34. Resolve group integration issues
+35. Review group module code quality
+36. Update group module README notes
+37. Verify group module submission evidence
+
+SHRADDHA SHARMA (20243266) - AUTHENTICATION, VALIDATION, AND INTEGRATION
+38. Define authentication requirements
+39. Design registration workflow
+40. Design login workflow
+41. Implement registration API
+42. Implement login API
+43. Implement JWT token generation
+44. Implement JWT verification middleware
+45. Implement protected route middleware
+46. Add password hashing
+47. Add registration validation schema
+48. Add login validation schema
+49. Add authentication error responses
+50. Add invalid-token handling
+51. Add expired-token handling
+52. Add duplicate-user handling
+53. Create registration screen
+54. Create login screen
+55. Add registration form validation
+56. Add login form validation
+57. Add authentication loading states
+58. Add authentication error messages
+59. Add logout control
+60. Connect login UI to API
+61. Connect registration UI to API
+62. Add protected-route redirects
+63. Test successful registration
+64. Test duplicate registration
+65. Test successful login
+66. Test invalid login
+67. Test JWT authorization
+68. Test protected API access
+69. Review authentication code quality
+70. Review authentication UI accessibility
+71. Update authentication README notes
+72. Integrate auth state with frontend
+73. Resolve authentication integration issues
+74. Verify authentication module submission evidence
+
+RUDRANSH PRATAP SINGH (20243243) - EXPENSES, SPLITS, AND ACTIVITY
+75. Define expense data requirements
+76. Design expense creation workflow
+77. Implement expense creation API
+78. Implement expense list API
+79. Implement expense details API
+80. Implement expense update API
+81. Implement expense deletion API
+82. Add expense ownership authorization
+83. Add expense validation schema
+84. Implement equal split calculation
+85. Implement exact split calculation
+86. Implement percentage split calculation
+87. Validate split participant selection
+88. Validate exact split total
+89. Validate percentage split total
+90. Handle equal split remainder
+91. Add expense error responses
+92. Create expense form UI
+93. Create expense list UI
+94. Create expense details UI
+95. Create expense edit UI
+96. Add expense delete confirmation
+97. Create equal split UI
+98. Create exact split UI
+99. Create percentage split UI
+100. Create activity feed UI
+101. Add expense loading state
+102. Add expense empty state
+103. Add expense error state
+104. Connect expense UI to API
+105. Connect split UI to API
+106. Test expense creation
+107. Test expense update
+108. Test expense deletion authorization
+109. Test equal split validation
+110. Test exact split validation
+111. Test percentage split validation
+
+SACHIT JAIN (20243245) - BALANCES, SETTLEMENTS, DASHBOARD, AND DELIVERY
+112. Review cross-module test case package
+113. Review integrated module code quality
+114. Verify cross-module submission evidence
+115. Define balance calculation requirements
+116. Design debt simplification workflow
+117. Implement group balance calculation
+118. Implement member balance calculation
+119. Implement debt simplification logic
+120. Implement settlement suggestion logic
+121. Implement settlement creation API
+122. Implement settlement list API
+123. Implement settlement status update API
+124. Add settlement authorization checks
+125. Add settlement validation schema
+126. Add balance error responses
+127. Create dashboard summary UI
+128. Create group balance UI
+129. Create member balance UI
+130. Create settlement list UI
+131. Create settlement suggestion UI
+132. Create settlement confirmation UI
+133. Add dashboard loading state
+134. Add dashboard empty state
+135. Add dashboard error state
+136. Connect dashboard UI to APIs
+137. Connect settlement UI to APIs
+138. Test balance calculations
+139. Test debt simplification cases
+140. Test settlement creation
+141. Test settlement authorization
+142. Verify Docker application setup
+143. Verify Docker database setup
+144. Prepare demo evidence
+145. Prepare demo run instructions
+146. Review delivery documentation
+147. Review dashboard module code quality
+148. Verify final submission evidence

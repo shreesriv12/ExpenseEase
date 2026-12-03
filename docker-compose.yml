@@ -29,12 +29,24 @@ services:
     build: .
     ports:
       - "3001:3001"
+    volumes:
+      - receipt_uploads:/app/server/uploads/receipts
     environment:
       DATABASE_URL: postgresql://expenseease:expenseease@db:5432/expenseease?schema=public
       JWT_SECRET: development-only-change-before-deploying
       CORS_ORIGIN: http://localhost:3001
+      APP_URL: http://localhost:3001
+      NODE_ENV: production
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 volumes:
   postgres_data:
+  receipt_uploads:

@@ -14,6 +14,7 @@ const settlement = z.object({
   toUserId: z.number().int().positive(),
   amountPaise: z.number().int().positive(),
   note: z.string().trim().max(300).optional(),
+  currencyCode: z.string().trim().min(3).max(3).optional(),
 });
 export async function balances(req, res) {
   res.json(await service.balances(id(req.params.id), req.user.id));

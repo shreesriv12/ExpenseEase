@@ -1,403 +1,380 @@
-# ExpenseEase — Mid-Semester Project Report
+# ExpenseEase: Mid-Semester Project Report
 
-**Course:** Software Engineering & Project Management (CSN15101)  
-**Section:** E
-**Group Number:** [Your Group Number]  
-**Instructor:** Dr. Satarupa Chakrabarti  
-**Submission Date:** September 2026
+> **Replace before submission:** `[Group Number]`, `[Section]`, `[Submission Date]`, and the signature/confirmation details. Insert the indicated diagrams and screenshots from the `submission` folder while exporting this document to PDF.
 
-<<<<<<< HEAD
-**Project:** ExpenseEase  
-**Group number:** Pending team confirmation  
-**Members and registration numbers:** Shreeya Srivastava (20243267); Shraddha Sharma (20243266); Rudransh Pratap Singh (20243243); Sachit Jain (20243245)  
-**Course and section:** Software Engineering & Project Management (CSN15101); section pending confirmation  
-**Supervisor/instructor:** [Dr. Satarupa Chakrabarti](https://www.linkedin.com/in/dr-satarupa-chakrabarti-033221242/?isSelfProfile=false)
-=======
----
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+## Cover Page
 
-## Team Members
-| Name | Registration Number |
+**Project title:** ExpenseEase – Shared Expense Management System  
+**Course:** Software Engineering and Project Management (CSN15101)  
+**Group number:** [Group Number]  
+**Section:** [Section]  
+**Submitted to:** Dr. Satarupa Chakrabarti  
+**Submission date:** [Submission Date]
+
+| Member | Registration Number |
 |---|---|
 | Shreeya Srivastava | 20243267 |
-| Shraddha Sharma | 20243266 | 
+| Shraddha Sharma | 20243266 |
 | Rudransh Pratap Singh | 20243243 |
 | Sachit Jain | 20243245 |
 
 ---
 
+## Executive Summary
+
+ExpenseEase is a web-based application for managing expenses shared by friends, roommates, travel groups, and student teams. Informal methods such as chat messages, handwritten notes, and spreadsheets often make it difficult to identify who paid, who owes money, and whether a debt has already been settled. ExpenseEase provides one consistent place to record group expenses, calculate each member’s balance, and suggest repayments.
+
+The application allows authenticated users to create groups, add registered members, add expenses, and divide those expenses using equal, exact-amount, or percentage-based splitting. It calculates balances from stored expenses and settlements rather than relying on manually maintained totals. The application uses integer paise for monetary calculation, preventing floating-point rounding errors. A deterministic debt-simplification service produces a smaller set of suggested transfers while preserving every member’s final net balance.
+
+The project was developed using an iterative and incremental process. Requirements, architecture, database design, wireframes, implementation, and testing were developed in connected increments. The present version includes authentication, group management, expense management, three split types, balance views, debt simplification, settlement recording, dashboard summaries, and an activity feed. The system is implemented with React and Vite on the client, Node.js and Express on the server, and PostgreSQL with Prisma ORM for persistent storage. Automated tests, linting, and production-build checks have been used to validate the implemented work.
+
 ## 1. Problem Statement and Motivation
 
-Managing shared expenses within a group — whether it is a college trip, shared accommodation, or a project team dinner — is inherently messy. The typical approach is a WhatsApp thread of receipts and informal "you owe me" messages, which quickly becomes untrackable. People forget who paid what, calculations are done mentally and are prone to error, and settling debts often requires multiple rounds of back-and-forth negotiation.
+Shared spending is common in student accommodation, trips, events, and group projects. A person may pay for food, transport, rent, supplies, or tickets on behalf of several people. In practice, these expenses are commonly tracked through chat messages or simple spreadsheets. This approach causes several problems: entries can be forgotten, participants may disagree on a split, calculations are often done manually, and circular debts make final settlement confusing.
 
-Existing solutions like Splitwise exist but are either locked behind paywalls for core features, require app installation, or are overkill for a student group that simply wants to know "who owes whom and how much." There is also a trust problem: when an app calculates balances, users often cannot verify how those numbers were arrived at.
+For example, if A pays for dinner, B pays for transport, and C pays for supplies, every member must determine the total amount paid, the total amount owed, and the final set of repayments. Manual calculation becomes error-prone as the number of people and expenses increases. Even a one-paise rounding error can produce balances that do not add up correctly. A system is therefore required to record expenses accurately, calculate balances consistently, and present a clear settlement plan.
 
-<<<<<<< HEAD
-Included scope is authentication, group membership, expenses, balances, settlements, activity, and dashboard summaries. The current implementation provides a live registration-to-group-to-expense workflow backed by PostgreSQL. Payment processing, OCR, multi-currency support, social login, notifications, native apps, and recurring expenses remain out of scope. The application uses INR, Dockerized PostgreSQL, and manually recorded settlements.
-=======
-This project addresses this problem directly. ExpenseEase is a web-based expense-splitting application built specifically for small, trust-based groups such as student flat-mates, trip groups, or project teams. It records shared expenses, computes individual balances transparently using a published formula, and minimises the number of cash transfers needed to clear all debts. Every calculation is deterministic — the same input always produces the same output — so any member can manually verify the results.
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
-
-The motivation for building this system came from a real pain point experienced by the team itself during inter-college events and shared accommodation. The project is also an opportunity to put software engineering principles into practice in a meaningful, self-contained domain.
-
----
+ExpenseEase addresses this problem by providing a controlled group-expense workflow. Each expense records its payer, amount, date, category, participants, and split type. The system verifies that splits are valid before saving the expense. It then calculates net balances and simplified debts automatically. This reduces calculation errors, improves transparency, and gives members an auditable history of expenses and settlements.
 
 ## 2. Project Objectives
 
-<<<<<<< HEAD
-Functional requirements cover registration, group creation, member addition, expense CRUD, split validation, balance calculation, debt simplification, settlement recording, activity, and dashboard summaries. Non-functional requirements include bcrypt password hashing, JWT-based authentication, validated input, Dockerized PostgreSQL, and balance invariants.
-=======
-The primary goal of ExpenseEase is to provide a group with a single, honest ledger for shared expenses. Specifically, the system is designed to:
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+The objectives of ExpenseEase are:
 
-1. **Eliminate manual calculation errors** — all split arithmetic is performed server-side and validated by automated tests.
-2. **Support multiple split strategies** — equal division, exact amounts, and percentage-based splits cover the most common real-world scenarios.
-3. **Produce verifiable balances** — the balance formula is documented and the invariant (all balances in a group sum to zero) is enforced in code.
-4. **Minimise settlement transactions** — a greedy debt-simplification algorithm reduces the number of transfers needed to clear all debts.
-5. **Maintain a full audit trail** — every expense and settlement is logged so members can trace how the current balance was reached.
-6. **Be accessible without installation** — the application runs in any modern browser; no mobile app is required.
-7. **Protect member data** — passwords are hashed with bcrypt, every API endpoint requires a valid JWT, and group data is scoped to members only.
-
----
+1. To provide secure registration and login for users.
+2. To allow users to create groups and manage group membership.
+3. To record shared expenses with equal, exact-amount, and percentage split methods.
+4. To preserve monetary accuracy by storing and calculating money in integer paise.
+5. To calculate the net balance of every group member from expenses and settlements.
+6. To simplify debt settlements while preserving the final balance of each member.
+7. To allow members to record settlements without modifying historic expense records.
+8. To provide an activity history and dashboard summary for transparency.
+9. To build a maintainable system with separation between user interface, API, business logic, and persistence.
+10. To validate important business rules through automated testing.
 
 ## 3. Scope of the Project
 
-<<<<<<< HEAD
-The browser SPA calls an Express REST API. Routes delegate to controllers and services; Prisma accesses PostgreSQL. The debt simplifier is a pure service, separated from database access. Balances are computed from expenses and settlements rather than stored, preventing stale records.
-=======
-### 3.1 Features Included
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+### 3.1 Included Features
 
-| Feature | Description |
-|---|---|
-| User registration and login | Email + password authentication with JWT session tokens (7-day expiry) |
-| Group creation | Any authenticated user can create a group and becomes its administrator |
-| Member management | Group admin can add registered users by email address |
-| Expense recording | Members record expenses with description, amount, category, date, payer, and split type |
-| Equal split | Amount divided equally; remainder paise distributed deterministically by user ID |
-| Exact split | Each participant's share entered manually; validated to sum to total |
-| Percentage split | Each participant's percentage entered; validated to total 100; shares computed server-side |
-| Balance calculation | Net balance per member computed as total paid minus total owed, adjusted for settlements |
-| Debt simplification | Greedy algorithm reduces the number of cash transfers needed to clear all debts |
-| Settlement recording | Any member can record a payment between two group members |
-| Activity log | Every expense and settlement action is timestamped and logged per group |
-| Cross-group dashboard | Logged-in user sees total "you owe" and "owed to you" across all groups |
-| Expense editing | Expense creator or group admin can edit any field, including split details |
-| Expense deletion | Expense creator or group admin can delete an expense |
+The current scope includes the following features:
 
-<<<<<<< HEAD
-| Layer      | Choice            | Why                                   |
-| ---------- | ----------------- | ------------------------------------- |
-| Frontend   | React/Vite/Axios  | Fast local SPA and API integration    |
-| Backend    | Node.js/Express   | Small REST service with clear routes  |
-| Validation | Zod               | Declarative input contracts           |
-| Database   | PostgreSQL/Prisma | Dockerized relational persistence     |
-| Security   | bcrypt/JWT/helmet | Password hashing and protected routes |
-| Tests      | Vitest/Supertest  | Fast unit and API-oriented testing    |
-=======
-### 3.2 Features Excluded
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+- User registration and JWT-protected login.
+- Group creation and membership management.
+- Administrator-controlled addition of registered members to groups.
+- Viewing groups, members, and expense history.
+- Creating expenses with equal, exact, and percentage splits.
+- Editing and deleting authorised expenses.
+- Accurate balance calculation based on expense shares and settlements.
+- Deterministic debt simplification.
+- Settlement recording between two group members.
+- Activity records for important group actions.
+- Dashboard-level summaries across groups.
+- Automated unit and API-oriented tests.
 
-The following were considered but deliberately excluded from the mid-semester deliverable:
+### 3.2 Excluded Features
 
-<<<<<<< HEAD
-Verified backend capabilities in the current repository include authentication, group membership and authorization, expense CRUD, deterministic split validation, balance calculation, debt simplification, settlement support, activity, dashboard summaries, and service-level tests. The current frontend implements a live registration-to-group-to-expense-to-balance workflow.
+The following features are intentionally outside the mid-semester scope:
 
-The frontend supports equal, exact, and percentage split input flows, expense editing/deletion, settlement recording, balance views, activity, and dashboard summaries.
-=======
-- **Password reset** — no email delivery mechanism is in scope; a placeholder message is shown.
-- **Notifications** — no email or push notification system.
-- **File/receipt attachments** — expenses are text-only.
-- **Currency support beyond INR** — all amounts are stored in paise (Indian Rupees only).
-- **Recurring expenses** — no auto-repeat functionality.
-- **Expense categories as a dropdown** — category is a free-text field; no enforcement of a fixed taxonomy.
-- **Group deletion or archiving** — groups persist indefinitely.
-- **Mobile application** — the system is web-only; no native Android or iOS app.
-- **Offline mode** — no service worker or local-first data strategy.
+- Online payment gateway integration.
+- Bank account, UPI, card, or wallet integration.
+- OCR-based receipt scanning.
+- Multi-currency conversion.
+- Native Android or iOS applications.
+- Social-media login.
+- Push notifications, email reminders, and recurring expenses.
+- Advanced reporting or tax calculation.
+
+These exclusions keep the project achievable within the semester while allowing the team to focus on accurate expense processing, security, and testable core functionality.
 
 ### 3.3 Assumptions and Constraints
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
 
-**Assumptions:**
-- All group members must be registered users before they can be added to a group; adding by name alone is not supported.
-- All monetary amounts are in Indian Rupees. Amounts are entered in rupees (e.g., ₹ 150.00) and stored as integers in paise (15000) to avoid floating-point rounding.
-- Percentage splits accept whole-number percentages only (e.g., 33% is valid; 33.3% is not).
-- The group administrator who creates the group is the only user who can add new members.
-- Settlements do not automatically close or archive; balances accumulate across all expenses and settlements.
+The system assumes that users enter truthful expense details and that all participants in an expense are already registered group members. The current version supports Indian Rupees and represents currency as paise. Internet access is required for a deployed version; however, development is supported locally through Docker and PostgreSQL. The project is constrained by the academic semester timeline, the availability of four team members, and the need to demonstrate working functionality during evaluation.
 
-<<<<<<< HEAD
-On 30 September 2026, `npm test` completed successfully with 157 server tests and 22 client tests passing (179 total). `npm run lint` and `npm run build` also completed successfully. The server tests run against the isolated `expenseease_test` PostgreSQL database.
-=======
-**Constraints:**
-- The system requires Node.js 20+ and a PostgreSQL 16 database.
-- The Docker Compose deployment is the supported production setup; local development requires manual environment variable configuration.
-- There is a rate limit of 20 login or registration attempts per minute per IP to prevent brute-force attacks.
-- JWT tokens expire after 7 days; there is no token refresh mechanism in the current version.
+## 4. Stakeholder Identification
 
----
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+| Stakeholder | Interest in the System | Influence | Expectations |
+|---|---|---|---|
+| Group members | Accurate recording of shared expenses and balances | High | Simple expense entry, correct balances, privacy |
+| Group administrators | Group membership and data oversight | High | Ability to add members and manage group information |
+| Development team | Delivery of a reliable academic project | High | Clear requirements, maintainable code, testing evidence |
+| Course evaluator | Assessment of engineering process and progress | High | Traceable requirements, design, working feature, tests |
+| Future maintainer | Understanding and extending the codebase | Medium | Modular architecture, documentation, readable code |
 
-## 4. Stakeholders
-
-<<<<<<< HEAD
-The project uses an iterative and incremental SDLC: requirements and design establish a traceable baseline, then each working increment is implemented, integrated, tested, and reviewed before the next increment. The completed increments are authentication/group workflows, expense/split workflows, and balance/settlement/dashboard workflows. This approach provided working software early, controlled change through scoped increments, and used automated tests and screenshots as validation evidence.
-
-The project-management documents contain the live status and discovered risks. Git history confirms implemented backend services and frontend authentication, equal/exact/percentage splits, settlement, and group workflows. Each of the four members has an equal 25% contribution spanning frontend and backend work; the primary ownership record is in `Task_Allocation.md` and `Contribution_Record.md`.
-=======
-| Stakeholder          | Interest                          | Influence |
-|----------------------|------------------------------------|-----------|
-| Group members        | Accurate shared costs             | High      |
-| Group admins         | Membership and data oversight     | High      |
-| Course evaluator     | Evidence of engineering practice  | High      |
-| Development team     | Deliverable quality and learning  | High      |
-| Future maintainers   | Clear design and tests            | Medium    |
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
-
----
-
-<<<<<<< HEAD
-| Member         | Tasks done | Modules / commits | Percentage |
-| -------------- | ---------- | ----------------- | ---------- |
-| Shreeya Srivastava (20243267) | Group and membership integration | Group/group-data APIs, membership rules, group UI, tests, documentation review | 25% |
-| Shraddha Sharma (20243266) | Authentication requirements and integration | Auth API, validation, JWT, registration/login UI, tests, README review | 25% |
-| Rudransh Pratap Singh (20243243) | Expense and split integration | Expense APIs, split validation, expense/activity UI, tests, test-case review | 25% |
-| Sachit Jain (20243245) | Balance and settlement integration | Balance/debt/settlement APIs, dashboard/balance UI, Docker verification, evidence, demo preparation | 25% |
-=======
 ## 5. Requirements Specification
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
-
-### Functional Requirements
-
-<<<<<<< HEAD
-The project addressed deterministic rounding by allocating leftover paise in ascending user-id order. Simplification matches the largest creditor and debtor deterministically. Authorization is enforced through membership and creator/admin checks. Balance consistency is maintained by calculating from records rather than storing a cached balance. Prisma Client generation is included in the Docker build and setup workflow, and the authentication suite now passes.
-=======
-- User registration and login.
-- Group creation and member addition.
-- Expense CRUD operations.
-- Split validation (equal, exact, percentage).
-- Balance calculation and debt simplification.
-- Settlement recording.
-- Activity log and dashboard summaries.
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
 
-### Non-Functional Requirements
+### 5.1 Functional Requirements
 
-<<<<<<< HEAD
-Capture screenshots and verified test evidence, complete truthful team/project-management details, record and publish the demo video, export required PDFs, improve accessibility and responsiveness, and prepare the final submission package.
-=======
-- bcrypt password hashing.
-- JWT-based authentication.
-- Validated input.
-- Dockerized PostgreSQL.
-- Balance invariants.
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+| ID | Functional Requirement | Priority |
+|---|---|---|
+| FR-01 | The system shall allow a visitor to register with valid details. | Must |
+| FR-02 | The system shall authenticate registered users and protect private routes. | Must |
+| FR-03 | The system shall allow an authenticated user to create a group. | Must |
+| FR-04 | The system shall allow a group administrator to add registered users to a group. | Must |
+| FR-05 | The system shall allow group members to view their groups and group data. | Must |
+| FR-06 | The system shall allow group members to create equal-split expenses. | Must |
+| FR-07 | The system shall support exact-amount and percentage-based expense splits. | Must |
+| FR-08 | The system shall reject an expense when participant shares do not equal its total. | Must |
+| FR-09 | The system shall allow authorised users to edit or delete an expense. | Should |
+| FR-10 | The system shall calculate and display the net balance of every group member. | Must |
+| FR-11 | The system shall generate deterministic debt-simplification suggestions. | Must |
+| FR-12 | The system shall record settlements and update computed balances. | Should |
+| FR-13 | The system shall display group activity and dashboard totals. | Should |
 
----
+### 5.2 Non-Functional Requirements
 
-<<<<<<< HEAD
-1. Prisma Documentation, https://www.prisma.io/docs
-2. Express Documentation, https://expressjs.com/
-3. React Documentation, https://react.dev/
-4. OWASP Top 10, https://owasp.org/www-project-top-ten/
-5. Ian Sommerville, Software Engineering.
-6. Course lecture material: Life Cycle Models; Incremental, Iterative and Prototyping Development Models; Requirements Validation, Traceability and Change Management; Software Design Principles; Software Testing.
-=======
-## 6. System Design
->>>>>>> a0d36f3f666c5d15aeb6a92357af85b7f8fb2596
+| ID | Requirement | Verification Method |
+|---|---|---|
+| NFR-01 | Passwords shall never be stored as plain text. | Review bcrypt password-hashing implementation and auth tests. |
+| NFR-02 | Protected resources shall require a valid JWT. | API integration tests for authenticated and unauthenticated requests. |
+| NFR-03 | Monetary values shall be processed as integer paise. | Unit tests for equal, exact, and percentage split calculation. |
+| NFR-04 | The sum of all group net balances shall be zero. | Balance-service automated tests. |
+| NFR-05 | Invalid input shall be rejected before persistence. | Zod validation and API tests. |
+| NFR-06 | The application shall be maintainable through layered modules. | Architecture and code review. |
+| NFR-07 | Development setup shall be reproducible. | Docker Compose, Prisma migrations, README instructions. |
+| NFR-08 | The application shall provide clear error responses without exposing internal details. | Error middleware and API test review. |
 
-The system is a browser-based SPA (Single Page Application) that communicates with an Express REST API. The backend uses Prisma for database access, and balances are computed dynamically from expenses and settlements to prevent stale data.
+### 5.3 Requirements Prioritisation
 
----
+Must-have requirements are needed for a usable expense-sharing workflow: authentication, groups, expenses, exact balance calculations, and debt simplification. Should-have requirements improve operational usability: settlements, editing, deletion, activity, and dashboard summaries. Features such as payment gateway integration, receipt scanning, reminders, and multi-currency support are treated as future enhancements because they are not necessary to prove the core problem solution.
 
-## 7. Technology Stack
+## 6. Requirements Model
 
-| Layer       | Choice               | Justification                          |
-|-------------|----------------------|----------------------------------------|
-| Frontend    | React/Vite/Axios     | Fast SPA and API integration.          |
-| Backend     | Node.js/Express      | Small REST service with clear routes.  |
-| Validation  | Zod                  | Declarative input contracts.           |
-| Database    | PostgreSQL/Prisma    | Dockerized relational persistence.     |
-| Security    | bcrypt/JWT/helmet    | Password hashing and protected routes. |
-| Tests       | Vitest/Supertest     | Fast unit and API-oriented testing.    |
+### 6.1 Actors
 
----
+- **Visitor:** an unauthenticated person who can register or log in.
+- **Registered Member:** an authenticated user who belongs to one or more groups.
+- **Group Administrator:** a group member with authority to add members and manage relevant group data.
+- **System:** performs validation, calculation, storage, balance generation, and activity recording.
 
-## 8. Implementation Progress
+### 6.2 Use-Case Description
 
-The backend of ExpenseEase is built using **Node.js** and **Express**, with a focus on modularity and scalability. Key backend features include:
+The project includes a separate use-case diagram and user-story document in `02_Requirements`. The central use cases are registration/login, create group, add members, add expense, view expenses, edit/delete expense, view balances, simplify debts, record settlement, and view dashboard/activity history.
 
-1. **Authentication and Authorization**:
-   - User registration and login are implemented with bcrypt for password hashing and JWT for session management.
-   - Role-based access control ensures that only group admins can add or remove members.
+**UC-04: Add Expense**
 
-2. **Expense Management**:
-   - CRUD operations for expenses allow users to create, read, update, and delete expenses.
-   - Split validation ensures that all expense shares (equal, exact, or percentage) are accurate and consistent.
+**Primary actor:** Registered Member  
+**Preconditions:** The actor is authenticated and belongs to the selected group.  
+**Trigger:** The actor selects the Add Expense option.
 
-3. **Balance Calculation**:
-   - Balances are dynamically calculated from expenses and settlements, ensuring data consistency.
-   - Debt simplification uses a greedy algorithm to minimize the number of transactions required to settle debts.
+**Main success scenario:**
 
-4. **Database Integration**:
-   - PostgreSQL is used as the relational database, with Prisma as the ORM for schema management and queries.
-   - Dockerized PostgreSQL ensures consistent development and production environments.
+1. The member selects the group and opens the expense form.
+2. The member enters a description, amount, payer, date, category, participants, and split method.
+3. The member submits the form.
+4. The system validates the data and confirms that all participants are group members.
+5. The system calculates shares in paise and verifies that they total the entered expense amount.
+6. The system stores the expense and associated shares.
+7. The system records activity and recalculates balances when requested.
 
-5. **Testing**:
-   - The backend is thoroughly tested with **Vitest** and **Supertest**, covering unit tests, integration tests, and API tests.
-   - Test cases include edge scenarios such as invalid splits, unauthorized access, and concurrent updates.
+**Alternative scenarios:** Invalid totals, invalid percentages, unauthorised access, missing input, or non-membership cause the request to be rejected with a clear error message.  
+**Postcondition:** A valid expense becomes part of the group history and affects subsequent balance calculations.
 
-### 8.2 Frontend Implementation
+**UC-09: Record Settlement**
 
-The frontend is a **React**-based Single Page Application (SPA) built with **Vite** for fast development and optimized builds. Key frontend features include:
+**Primary actor:** Registered Member  
+**Preconditions:** Both payer and receiver are members of the selected group.  
+**Main success scenario:** The member selects payer, receiver, amount, and note; the system validates and stores the settlement; then balances and activity history reflect the recorded payment.  
+**Postcondition:** The settlement is preserved as an auditable record without changing the original expense data.
 
-1. **User Interface**:
-   - A responsive and intuitive UI allows users to register, log in, create groups, add members, and manage expenses.
-   - The dashboard provides a summary of balances, activity logs, and group details.
+### 6.3 User Stories
 
-2. **Expense Workflow**:
-   - Users can add expenses with descriptions, amounts, categories, and split types.
-   - Real-time validation ensures that inputs are correct before submission.
+| ID | User Story | Acceptance Criterion |
+|---|---|---|
+| US-01 | As a visitor, I want to register so that I can use the system. | Given valid details, when registration is submitted, then an account is created. |
+| US-02 | As a member, I want to log in so that my groups are protected. | Given valid credentials, when I log in, then I receive access to my dashboard. |
+| US-03 | As a member, I want to create a group so that I can share costs. | Given I am authenticated, when I enter a valid name, then a group is created and I become its admin. |
+| US-04 | As an admin, I want to add registered people so that they can participate. | Given I am the admin, when I select a registered user, then the user joins the group. |
+| US-05 | As a member, I want to add an equal-split expense so that everyone pays fairly. | Given valid participants, when I save an equal split, then all shares total the expense amount. |
+| US-06 | As a member, I want exact and percentage splits so that custom contributions are supported. | Given valid exact totals or 100% percentages, when I save, then the expense is stored. |
+| US-07 | As a member, I want accurate net balances so that I know whether I owe money. | Given group records exist, when I view balances, then each member’s net amount is shown. |
+| US-08 | As a member, I want simplified debts so that fewer repayments are needed. | Given calculated balances, when I request simplification, then suggested transfers preserve final balances. |
+| US-09 | As a member, I want to record a settlement so that paid amounts are reflected. | Given valid group members, when a settlement is recorded, then balances update. |
 
-3. **Dashboard and Activity Log**:
-   - The dashboard displays "you owe" and "owed to you" balances across all groups.
-   - The activity log provides a detailed history of all expenses and settlements.
+## 7. System Design
 
-4. **API Integration**:
-   - Axios is used for seamless communication with the backend API.
-   - Error handling and loading states are implemented to enhance the user experience.
+### 7.1 Architectural Design
 
-### 8.3 Current Status
+**Insert Figure 1 here: Architecture Diagram (`submission/03_Design/Achitechtural Diagram.pdf`).**
 
-- **Backend**: Fully functional with all core features implemented and tested.
-- **Frontend**: Supports the complete registration-to-expense workflow, including group creation, member management, and expense recording.
-- **Testing**: 179 tests (157 backend, 22 frontend) have been successfully executed, ensuring high code quality.
+ExpenseEase uses a layered client-server architecture. The React single-page application presents screens and sends JSON requests through Axios. The Express REST API receives requests, applies authentication and validation, and directs work to controllers. Controllers coordinate the request and invoke service modules. Services contain business rules such as split calculation, balances, settlement effects, and debt simplification. Prisma ORM connects the service layer to PostgreSQL.
 
----
+This separation provides high cohesion and low coupling. The user interface does not directly access the database. The debt simplifier and split logic are deliberately separated from HTTP and database operations, making them easier to test. The architecture also allows a future mobile client to use the same API.
 
-## 9. Testing Performed
+### 7.2 Module Description
 
-### 9.1 Test Strategy
+| Module | Responsibilities |
+|---|---|
+| Client UI | Login, registration, group views, expense forms, balance/dashboard screens, user feedback. |
+| Authentication | Password hashing, JWT creation, protected-route verification. |
+| Groups | Group creation, membership management, authorisation checks. |
+| Expenses | Expense creation, editing, deletion, participant and split validation. |
+| Split Service | Equal, exact, and percentage share calculation with deterministic rounding. |
+| Balance Service | Computes paid and owed values to derive net balances. |
+| Debt Simplifier | Produces settlement suggestions from creditors and debtors. |
+| Settlement Service | Stores recorded repayments and ensures they affect balances. |
+| Activity Service | Creates a readable audit trail for group actions. |
+| Persistence | Prisma schema, migrations, PostgreSQL database access. |
 
-The testing strategy for ExpenseEase includes the following levels:
+### 7.3 Database Design
 
-1. **Unit Testing**:
-   - Focuses on individual functions and modules, such as split validation and balance calculation.
-   - Ensures that each component behaves as expected in isolation.
+**Insert Figure 2 here: Database Design / ER Diagram (`submission/03_Design/Database Design.pdf`).**
 
-2. **Integration Testing**:
-   - Verifies the interaction between different modules, such as the API endpoints and the database.
-   - Ensures that data flows correctly through the system.
+The core database entities are User, Group, GroupMember, Expense, ExpenseSplit, Settlement, and Activity. A user can belong to multiple groups through GroupMember. A group can contain multiple expenses, settlements, and activities. Every expense has one payer and multiple ExpenseSplit records. This design supports different split methods while retaining the exact share allocated to each participant.
 
-3. **End-to-End Testing**:
-   - Simulates real user workflows, such as registering, creating a group, adding members, and recording expenses.
-   - Ensures that the system works as a whole.
+The many-to-many relationship between users and groups is represented by GroupMember, which stores the role of a member. ExpenseSplit records link an expense to each participating user and store the share in paise. This normalised structure reduces duplicate data and supports accurate recalculation of balances.
 
-### 9.2 Test Results
+### 7.4 Important Design Decisions
 
-On **30 September 2026**, the following tests were executed:
+**Integer paise instead of floating point:** Currency values are stored as integers in the smallest unit. For example, ₹100.50 is stored as 10,050 paise. This eliminates common floating-point errors.
 
-- **Backend Tests**:
-  - 157 tests covering authentication, group management, expense CRUD, split validation, balance calculation, and debt simplification.
-  - All tests passed successfully.
+**Deterministic rounding:** Equal and percentage splits may leave a remainder. Remaining paise are allocated in a fixed user-ID order. The same input therefore always produces the same split and the total always equals the expense amount.
 
-- **Frontend Tests**:
-  - 22 tests covering UI components, form validation, and API integration.
-  - All tests passed successfully.
+**Computed balances:** Balances are calculated from expenses and settlements, rather than stored as a mutable cached total. This approach avoids stale balance values and supports auditability.
 
-### 9.3 Evidence
+**Authorisation checks:** Only authenticated group members can access group data. Edit and delete operations are restricted to the expense creator or group administrator according to the applicable rules.
 
-- Screenshots of test results are included in the appendix.
-- The `npm test` command output confirms that all tests passed without errors.
-- Linting (`npm run lint`) and build (`npm run build`) were also successful.
+**Pure business services:** The splitting and debt-simplification modules are independent of web requests and database access. This improves testability and reduces the risk of logic being duplicated in controllers.
 
----
+### 7.5 UML and Interface Design
 
-## 10. Project Management Status
+**Insert Figure 3 here: UML diagrams (`submission/03_Design/UML_Diagrams.pdf`).**  
+**Insert Figure 4 here: Wireframes (`submission/03_Design/Wireframes.pdf`).**
 
-### 10.1 Development Approach
+The wireframes guided the implementation of the authentication, dashboard, group details, expense entry, balances, settlement, and activity-history screens. Their purpose was to validate the expected user flow before completing the frontend. The user interface aims to minimise the number of actions required to add an expense and to make balance information understandable at a glance.
 
-The project follows an **iterative and incremental SDLC**. Each increment delivers a working subset of features, which is then tested and reviewed before moving to the next increment. This approach ensures that the system is always in a deployable state.
+## 8. Technology Stack and Justification
 
-### 10.2 Completed Increments
+| Layer | Technology | Justification |
+|---|---|---|
+| Frontend | React, Vite, Axios | Component-based SPA development, fast local build process, simple API integration. |
+| Backend | Node.js, Express | Lightweight REST API framework with clear routing and middleware. |
+| Validation | Zod | Declarative validation of incoming request data. |
+| Database | PostgreSQL 16 | Reliable relational data storage for users, groups, and financial records. |
+| ORM | Prisma | Type-safe schema management, migrations, and structured data access. |
+| Security | bcrypt, JWT, Helmet | Password hashing, authenticated access, and safer HTTP headers. |
+| Testing | Vitest, Supertest | Fast unit testing and API integration testing. |
+| Environment | Docker Compose | Reproducible PostgreSQL and application setup. |
 
-1. **Authentication and Group Workflows**:
-   - User registration, login, and JWT-based authentication.
-   - Group creation and member management.
+## 9. Implementation Progress
 
-2. **Expense and Split Workflows**:
-   - Expense CRUD operations with equal, exact, and percentage splits.
-   - Validation of splits to ensure accuracy.
+The implementation is organised into completed increments. The first increment established authentication and basic group workflows. Users can register, log in, create groups, and manage membership. The second increment implemented expense recording and all required split modes. Validation rejects inconsistent exact shares and invalid percentage totals.
 
-3. **Balance, Settlement, and Dashboard Workflows**:
-   - Dynamic balance calculation and debt simplification.
-   - Settlement recording and activity logs.
-   - Dashboard summaries for cross-group balances.
+The third increment implemented balance calculation, debt simplification, settlements, the activity feed, and dashboard summaries. The current user interface supports a complete workflow from registration to creating a group, recording an expense, viewing balances, and recording a settlement. This satisfies the mid-semester requirement to demonstrate a meaningful working end-to-end feature.
 
-### 10.3 Team Contributions
+**Insert Figure 5 here: Screenshot of registration/login screen.**  
+**Insert Figure 6 here: Screenshot of group creation or group detail screen.**  
+**Insert Figure 7 here: Screenshot of add-expense screen.**  
+**Insert Figure 8 here: Screenshot of balances/settlement screen.**
 
-| Member               | Tasks Completed                                                                 | Contribution |
-|----------------------|---------------------------------------------------------------------------------|--------------|
-| Shreeya Srivastava   | Group and membership integration, group UI, tests, documentation review         | 25%          |
-| Shraddha Sharma      | Authentication API, JWT integration, registration/login UI, tests, README review | 25%          |
-| Rudransh Pratap Singh| Expense APIs, split validation, expense/activity UI, tests, test-case review    | 25%          |
-| Sachit Jain          | Balance/debt/settlement APIs, dashboard/balance UI, Docker verification, demo preparation | 25%          |
+The screenshots should be selected from `submission/05_Testing/Test_Evidence` and labelled with short captions such as “Figure 5: Authenticated user dashboard” and “Figure 8: Recorded settlement and updated balances.”
 
-### 10.4 Risks and Mitigation
+## 10. Testing Performed
 
-| Risk                          | Mitigation Strategy                                                   |
-|-------------------------------|-----------------------------------------------------------------------|
-| Incorrect balance calculations| Automated tests ensure accuracy; balances are dynamically computed.  |
-| Unauthorized access           | Role-based access control and JWT authentication are enforced.       |
-| Deployment issues             | Dockerized setup ensures consistency across environments.            |
+Testing has been applied at several levels. Unit tests verify pure business rules, especially split calculation, balance calculation, and debt simplification. API integration tests verify routes, authentication, input validation, and protected access against an isolated test database. Client tests verify important UI utilities and interactions. In addition, static analysis and production builds were used as quality gates.
 
----
+On 30 September 2026, the repository-level test command completed successfully with **157 server tests and 22 client tests**, giving **179 passing tests** in total. The lint and production-build commands also completed successfully. The server suite uses an isolated `expenseease_test` PostgreSQL database so that test data does not affect the development database.
 
-## 11. Challenges Faced and Solutions Attempted
+| Test ID | Feature | Input / Condition | Expected Result | Status |
+|---|---|---|---|---|
+| TC-01 | Equal split | 10,000 paise split among three users | Shares total 10,000; remainder allocation is deterministic | Pass |
+| TC-02 | Exact split validation | Entered shares do not equal total | Validation error; expense not persisted | Pass |
+| TC-03 | Percentage split validation | Percentages do not equal 100 | Validation error; expense not persisted | Pass |
+| TC-04 | Balance calculation | Paid amount and owed shares | Net balances are correct and total zero | Pass |
+| TC-05 | Debt simplification | Two debtors and one creditor | Suggested transfers settle all balances | Pass |
+| TC-06 | Authentication | Request protected endpoint without JWT | Request is rejected | Pass |
+| TC-07 | Settlement | Valid transfer between group members | Settlement stored and balances updated | Pass |
+| TC-08 | Group authorisation | Non-member requests group data | Request is denied | Pass |
 
-1. **Deterministic Rounding**:
-   - Challenge: Ensuring that leftover paise are distributed fairly in equal splits.
-   - Solution: Allocated leftover paise in ascending user ID order.
+**Insert Figure 9 here: Screenshot of successful automated test output.**  
+**Insert Figure 10 here: Screenshot of a tested browser workflow.**
 
-2. **Debt Simplification**:
-   - Challenge: Reducing the number of transactions required to settle debts.
-   - Solution: Implemented a greedy algorithm that matches the largest creditor and debtor.
+## 11. Project Management Status
 
-3. **Authorization**:
-   - Challenge: Preventing unauthorized access to group data.
-   - Solution: Enforced membership and admin checks for all sensitive operations.
+### 11.1 Development Process
 
-4. **Balance Consistency**:
-   - Challenge: Avoiding stale or incorrect balance data.
-   - Solution: Calculated balances dynamically from expenses and settlements.
+The team followed an iterative and incremental software development lifecycle. Requirements and design were prepared first to establish a baseline. The implementation then progressed through small, usable increments. Each increment was integrated with the existing system, tested, and reviewed before the next increment was completed. This approach reduced integration risk and provided demonstrable functionality early in the project.
 
----
+| Increment | Main Deliverable | Status |
+|---|---|---|
+| 1 | Requirements, user stories, architecture, data model, wireframes | Complete |
+| 2 | Authentication, groups, membership workflow | Complete |
+| 3 | Expense CRUD and equal/exact/percentage split logic | Complete |
+| 4 | Balances, debt simplification, settlements, dashboard, activity | Complete |
+| 5 | Docker setup, documentation, tests, screenshots, final packaging | In final verification |
 
-## 12. Remaining Work
+### 11.2 Current Progress and Pending Work
 
-- Conduct a final round of usability testing with real users to identify and fix any UX issues.
-- Optimize the performance of the frontend and backend for faster load times and API responses.
-- Add a feature to export group expense summaries as a PDF for offline sharing.
+Core development and automated quality checks are complete. The remaining submission-oriented tasks are confirmation of group number and section, recording and publishing an accessible demonstration video, finalising signed/confirmed meeting and contribution evidence, and packaging the verified ZIP submission. Accessibility improvements, responsive refinements, and optional future features may be considered after the mid-semester evaluation.
 
+### 11.3 Risk Management
 
----
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Incorrect rounding in splits | Medium | High | Integer paise arithmetic, deterministic rules, unit tests. |
+| Scope creep | Medium | Medium | Keep excluded features outside the current release. |
+| Integration defects | Medium | High | Incremental integration and API tests. |
+| Security issue | Low | High | JWT, bcrypt, validation, protected routes. |
+| Member unavailability | Medium | High | Shared knowledge, task allocation, weekly tracking. |
+| Deadline pressure | High | High | Defined milestones, checklist, early evidence collection. |
+| Demo failure | Medium | High | Seed data, rehearsal, and final checklist. |
 
-## 13. References
+## 12. Individual Contribution
 
-1. [Prisma Documentation](https://www.prisma.io/docs)  
-   - Used for database schema management and queries.
-2. [Express Documentation](https://expressjs.com/)  
-   - Used for building the backend REST API.
-3. [React Documentation](https://react.dev/)  
-   - Used for developing the frontend Single Page Application (SPA).
-4. Ian Sommerville, *Software Engineering*  
-   - Referenced for applying software engineering principles like SDLC and requirements validation.
-5. Course lecture material  
-   - Used for understanding life cycle models, requirements traceability, and software testing.
+| Member | Main Contribution | Evidence / Modules | Contribution |
+|---|---|---|---|
+| Shreeya Srivastava | Group and membership integration | Group/group-data APIs, membership rules, group UI, tests, documentation review | 25% |
+| Shraddha Sharma | Authentication integration | Auth API, validation, JWT, registration/login UI, tests, README review | 25% |
+| Rudransh Pratap Singh | Expense and split integration | Expense APIs, split validation, expense/activity UI, tests, test-case review | 25% |
+| Sachit Jain | Balance and settlement integration | Balance/debt/settlement APIs, dashboard/balance UI, Docker verification, evidence and demo preparation | 25% |
 
----
+The contribution table is supported by the project task-allocation record, contribution record, and Git commit history. Every member should review and confirm this table before the final submission.
 
----
+## 13. Challenges Faced and Solutions Attempted
 
-## Appendix A. AI-Use Disclosure
+The most significant technical challenge was monetary precision. Splitting an amount equally or by percentage can produce fractions of a paise. Floating-point arithmetic could lead to totals that are one or more paise different from the stored expense amount. The team addressed this by storing money as integer paise and allocating remainders in a fixed user-ID order.
 
-See `AI_USAGE_DISCLOSURE.md`. Students must verify and modify AI-generated content as needed and remain responsible for correctness, security, and originality.
+Another challenge was debt simplification. A simple display of balances does not necessarily show the easiest payment sequence. The implemented service divides members into creditors and debtors, matches the largest outstanding positions, and creates transfers until all balances are settled. The method is deterministic and keeps the number of transfers low while preserving the final net balance of every user.
+
+Authorisation was also important because financial data must not be visible or editable by unrelated users. JWT middleware protects private routes, while group membership and creator/admin checks are applied before sensitive operations. Finally, database and Prisma setup issues were controlled through Docker-based PostgreSQL setup, migration scripts, and isolated test-database configuration.
+
+## 14. Work Planned for the Remaining Semester
+
+The team plans to complete the following tasks after the mid-semester evaluation:
+
+1. Record a 5–7 minute demo video showing registration, group creation, expense splitting, balances, and settlement.
+2. Verify that the demo link works without requiring access approval.
+3. Finalise group administration details, meeting confirmations, and contribution declarations.
+4. Add final screenshots of successful tests and browser workflows.
+5. Improve accessibility, responsiveness, validation messages, and error feedback where required.
+6. Review the complete submission against the Moodle checklist.
+7. Create and verify the final ZIP package with source code, documents, diagrams, test evidence, and demo-link file.
+
+Potential future product features include recurring expenses, payment integration, notifications, receipt scanning, multiple currencies, exportable reports, and a mobile application. These are not part of the current assessed scope.
+
+## 15. Conclusion
+
+ExpenseEase addresses a common practical problem: accurately managing expenses that are paid by one person but shared by a group. The project has progressed from requirements and prototypes to a working full-stack application with secure authentication, group management, expense splitting, balance calculation, debt simplification, settlements, and activity tracking.
+
+The main engineering focus has been correctness and traceability. Integer paise calculations, strict split validation, computed balances, role-based authorisation, a layered architecture, and automated tests reduce the risk of incorrect financial information. The project demonstrates a complete end-to-end workflow and provides the design, testing, and management evidence required for the mid-semester evaluation. The remaining work is primarily final evidence collection, demonstration preparation, and submission verification.
+
+## 16. References
+
+1. Prisma Documentation. Available at: https://www.prisma.io/docs
+2. Express Documentation. Available at: https://expressjs.com/
+3. React Documentation. Available at: https://react.dev/
+4. OWASP Foundation. *OWASP Top 10*. Available at: https://owasp.org/www-project-top-ten/
+5. Sommerville, I. *Software Engineering*.
+6. Course material: software life-cycle models, requirements validation, traceability, software design principles, and software testing.
+
+## Appendix A: AI-Use Disclosure
+
+The team used GitHub Copilot (MAI-Code-1.1-Flash) for repository review, documentation drafting, status correction, and project-management record updates. Generated wording was reviewed against the actual repository state, Git history, and test output. Students modified the drafted content where needed and remain responsible for the correctness, security, originality, and explainability of all submitted work.
+
+## Appendix B: Submission Evidence Checklist
+
+- [ ] Replace group number, section, date, and any remaining placeholders.
+- [ ] Insert the architecture, database, UML, use-case, and wireframe diagrams.
+- [ ] Insert captions for selected working-system and test-output screenshots.
+- [ ] Confirm individual contributions with all team members.
+- [ ] Add the accessible demo-video link in the report and `DEMO_VIDEO_LINK.txt`.
+- [ ] Export the report to PDF and inspect layout, tables, figures, and page numbers.
+- [ ] Verify that the final ZIP opens and contains all required folders.

@@ -1,7 +1,7 @@
 # Submission Checklist
 
 - [ ] Fill group number and section details.
-- [ ] Confirm remaining <<FILL>> markers with genuine task-allocation, contribution, and video-link information.
+- [ ] Confirm team-only details: group number, section, meeting records, and signed contribution confirmation.
 - [x] Capture real UI and test-evidence screenshots (17 files in `submission/05_Testing/Test_Evidence`).
 - [ ] Export the report and artifact PDFs.
 - [ ] Verify the video link opens without requesting access.

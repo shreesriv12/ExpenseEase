@@ -1,8 +1,11 @@
 import { Router } from "express";
-import { register, login, me } from "../controllers/auth.js";
+import { register, login, me, updateProfile, changePassword, deleteAccount } from "../controllers/auth.js";
 import { auth } from "../middleware/auth.js";
 import { asyncRoute } from "../utils/asyncRoute.js";
 export const authRoutes = Router();
 authRoutes.post("/register", asyncRoute(register));
 authRoutes.post("/login", asyncRoute(login));
 authRoutes.get("/me", auth, asyncRoute(me));
+authRoutes.put("/profile", auth, asyncRoute(updateProfile));
+authRoutes.put("/change-password", auth, asyncRoute(changePassword));
+authRoutes.delete("/account", auth, asyncRoute(deleteAccount));

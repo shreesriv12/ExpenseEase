@@ -1,6 +1,28 @@
-import { Component, useEffect, useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
+import {
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart,
+  DoughnutController,
+  Legend,
+  LinearScale,
+  Tooltip,
+} from "chart.js";
 import api from "./api/client.js";
 import { formatMoney } from "./utils/money.js";
+
+Chart.register(
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  DoughnutController,
+  Legend,
+  LinearScale,
+  Tooltip,
+);
 
 const errorText = (error) =>
   error.response?.data?.error?.message ||
@@ -24,6 +46,116 @@ function ErrorNote({ children }) {
         error
       </span>
       <span className="font-body-sm text-body-sm">{children}</span>
+    </div>
+  );
+}
+
+function SpendingCharts({ categories, daily }) {
+  const categoryCanvasRef = useRef(null);
+  const dailyCanvasRef = useRef(null);
+
+  useEffect(() => {
+    const charts = [];
+
+    try {
+      if (categoryCanvasRef.current && categories.length) {
+        const context = categoryCanvasRef.current.getContext("2d");
+        if (context) {
+          charts.push(new Chart(context, {
+            type: "doughnut",
+            data: {
+              labels: categories.map((item) => item.category),
+              datasets: [{
+                data: categories.map((item) => item.amountPaise / 100),
+                backgroundColor: [
+                  "#6750A4",
+                  "#4F8A72",
+                  "#C67C3A",
+                  "#A84D68",
+                  "#4477AA",
+                  "#8C6BB1",
+                ],
+                borderWidth: 0,
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: "bottom" },
+                tooltip: {
+                  callbacks: {
+                    label: (item) => ` ${item.label}: ₹${item.raw.toFixed(2)}`,
+                  },
+                },
+              },
+            },
+          }));
+        }
+      }
+
+      if (dailyCanvasRef.current && daily.length) {
+        const context = dailyCanvasRef.current.getContext("2d");
+        if (context) {
+          charts.push(new Chart(context, {
+            type: "bar",
+            data: {
+              labels: daily.map((item) => item.date),
+              datasets: [{
+                label: "Daily spending",
+                data: daily.map((item) => item.amountPaise / 100),
+                backgroundColor: "#6750A4",
+                borderRadius: 6,
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  callbacks: {
+                    label: (item) => ` ₹${item.raw.toFixed(2)}`,
+                  },
+                },
+              },
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  ticks: {
+                    callback: (value) => `₹${value}`,
+                  },
+                },
+              },
+            },
+          }));
+        }
+      }
+    } catch {
+      // Canvas charts are unavailable in restricted or non-browser environments.
+    }
+
+    return () => charts.forEach((chart) => chart.destroy());
+  }, [categories, daily]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-space-md" aria-label="Spending charts">
+      {categories.length > 0 && (
+        <div className="p-3 rounded-lg bg-surface-container-low">
+          <h3 className="font-title-sm text-title-sm text-on-surface mb-2">Spending by category</h3>
+          <div className="h-64">
+            <canvas ref={categoryCanvasRef} aria-label="Doughnut chart of spending by category" />
+          </div>
+        </div>
+      )}
+      {daily.length > 0 && (
+        <div className="p-3 rounded-lg bg-surface-container-low">
+          <h3 className="font-title-sm text-title-sm text-on-surface mb-2">Daily spending</h3>
+          <div className="h-64">
+            <canvas ref={dailyCanvasRef} aria-label="Bar chart of daily spending" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -135,6 +267,8 @@ function Login({ onLogin, onSwitch }) {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showResetHelp, setShowResetHelp] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetStatus, setResetStatus] = useState("");
 
   const submit = async (e) => {
     e.preventDefault();
@@ -175,10 +309,31 @@ function Login({ onLogin, onSwitch }) {
           </div>
           {showResetHelp && (
             <div className="mb-2.5 rounded-lg border border-outline-variant bg-surface-container-low p-3 text-body-sm text-body-sm text-on-surface-variant space-y-2">
-              <p>
-                Password reset is not available yet. Create an account if you are new here, or
-                contact your administrator if you cannot access an existing account.
-              </p>
+              <form
+                className="space-y-2"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setResetStatus("");
+                  try {
+                    await api.post("/auth/forgot-password", { email: resetEmail });
+                    setResetStatus("If that email exists, a reset link has been sent.");
+                  } catch (err) {
+                    setResetStatus(errorText(err));
+                  }
+                }}
+              >
+                <label className={fieldLabel} htmlFor="reset-email">Email address</label>
+                <input
+                  className={textInput}
+                  id="reset-email"
+                  type="email"
+                  required
+                  value={resetEmail}
+                  onChange={(event) => setResetEmail(event.target.value)}
+                />
+                <button className={primaryButton} type="submit">Send reset link</button>
+              </form>
+              {resetStatus && <p role="status">{resetStatus}</p>}
               <button
                 type="button"
                 onClick={() => setShowResetHelp(false)}
@@ -263,7 +418,13 @@ function Register({ onLogin, onSwitch }) {
   );
 }
 
-function Header({ user, onLogout }) {
+function Header({ user, onLogout, notifications = [], onReadNotification, onReadAll, onProfileUpdated }) {
+  const unread = notifications.filter((notification) => !notification.readAt);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileName, setProfileName] = useState(user?.name || "");
+  const [profilePhone, setProfilePhone] = useState(user?.phoneNumber || "");
+  const [profileStatus, setProfileStatus] = useState("");
+  const [profileError, setProfileError] = useState("");
   return (
     <header className="fixed top-0 w-full z-50 bg-surface-container-lowest border-b border-outline-variant/40">
       <div className="h-16 max-w-5xl mx-auto px-margin md:px-margin-md lg:px-space-xl flex items-center justify-between gap-space-md">
@@ -279,17 +440,151 @@ function Header({ user, onLogout }) {
           </a>
         </div>
         <div className="flex items-center gap-space-md">
-          <div className="flex items-center gap-space-sm pl-space-xs">
-            <div className="flex items-center gap-space-xs">
+          <details className="relative">
+            <summary
+              aria-label={`${unread.length} unread notifications`}
+              className="list-none w-9 h-9 rounded-full hover:bg-surface-container-low flex items-center justify-center cursor-pointer text-on-surface-variant"
+            >
+              <span aria-hidden="true" className="material-symbols-outlined">notifications</span>
+              {unread.length > 0 && (
+                <span className="absolute top-1 right-0 min-w-4 h-4 px-1 rounded-full bg-error text-on-error text-[10px] flex items-center justify-center">
+                  {unread.length > 99 ? "99+" : unread.length}
+                </span>
+              )}
+            </summary>
+            <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-auto rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg p-2">
+              <div className="flex items-center justify-between px-2 py-1">
+                <strong className="font-title-sm text-on-surface">Notifications</strong>
+                {unread.length > 0 && (
+                  <button className="text-primary font-label-sm" type="button" onClick={onReadAll}>
+                    Mark all read
+                  </button>
+                )}
+              </div>
+              {notifications.length ? notifications.map((notification) => (
+                <button
+                  key={notification.id}
+                  type="button"
+                  onClick={() => onReadNotification(notification)}
+                  className={`block w-full text-left px-3 py-2 rounded-lg text-body-sm ${
+                    notification.readAt ? "text-on-surface-variant" : "bg-primary/5 text-on-surface"
+                  }`}
+                >
+                  {notification.message}
+                </button>
+              )) : <p className="px-3 py-4 text-on-surface-variant text-body-sm">No notifications yet.</p>}
+            </div>
+          </details>
+          <details className="relative" open={profileOpen} onToggle={(event) => setProfileOpen(event.currentTarget.open)}>
+            <summary className="list-none flex items-center gap-space-xs cursor-pointer">
               <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                 <span aria-hidden="true" className="material-symbols-outlined text-on-primary text-[18px]">person</span>
               </div>
               <span className="font-label-lg text-label-lg text-on-surface hidden md:inline truncate max-w-[110px]">{user?.name}</span>
+            </summary>
+            <div className="absolute right-0 mt-2 w-80 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg p-4 space-y-3">
+              {profileError && <p role="alert" className="text-error text-body-sm">{profileError}</p>}
+              {profileStatus && <p role="status" className="text-tertiary text-body-sm">{profileStatus}</p>}
+              <form
+                className="space-y-2"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setProfileError("");
+                  setProfileStatus("");
+                  try {
+                    const result = await api.put("/auth/profile", {
+                      name: profileName,
+                      phoneNumber: profilePhone,
+                    });
+                    onProfileUpdated(result.data.user);
+                    setProfilePhone(result.data.user.phoneNumber || "");
+                    setProfileStatus("Profile updated");
+                  } catch (err) {
+                    setProfileError(errorText(err));
+                  }
+                }}
+              >
+                <label className={fieldLabel} htmlFor="profile-name">Display name</label>
+                <input
+                  className={textInput}
+                  id="profile-name"
+                  value={profileName}
+                  minLength={1}
+                  maxLength={100}
+                  required
+                  onChange={(event) => setProfileName(event.target.value)}
+                />
+                <label className={fieldLabel} htmlFor="profile-phone">Mobile number for SMS alerts</label>
+                <input
+                  className={textInput}
+                  id="profile-phone"
+                  type="tel"
+                  value={profilePhone}
+                  placeholder="+919876543210"
+                  pattern="[+][1-9][0-9]{7,14}"
+                  title="Use international E.164 format, such as +919876543210"
+                  onChange={(event) => setProfilePhone(event.target.value)}
+                />
+                <p className="text-on-surface-variant text-body-sm">
+                  Use international format. Leave blank to turn off SMS alerts.
+                </p>
+                <button className={primaryButton} type="submit">Save profile</button>
+              </form>
+              <form
+                className="space-y-2 pt-2 border-t border-outline-variant/30"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  setProfileError("");
+                  setProfileStatus("");
+                  const form = new FormData(event.target);
+                  try {
+                    await api.put("/auth/change-password", {
+                      currentPassword: form.get("current-password"),
+                      newPassword: form.get("new-password"),
+                    });
+                    event.target.reset();
+                    setProfileStatus("Password changed");
+                  } catch (err) {
+                    setProfileError(errorText(err));
+                  }
+                }}
+              >
+                <label className={fieldLabel} htmlFor="current-password">Current password</label>
+                <input className={textInput} id="current-password" name="current-password" type="password" required />
+                <label className={fieldLabel} htmlFor="new-password">New password</label>
+                <input className={textInput} id="new-password" name="new-password" type="password" minLength={8} maxLength={200} required />
+                <button className={primaryButton} type="submit">Change password</button>
+              </form>
+              <button
+                className="w-full h-10 rounded-lg border border-error text-error font-label-lg"
+                type="button"
+                onClick={onLogout}
+              >
+                Log out
+              </button>
+              <button
+                className="w-full h-10 rounded-lg bg-error text-on-error font-label-lg"
+                type="button"
+                onClick={async () => {
+                  if (!window.confirm("Permanently delete this account? This cannot be undone.")) return;
+                  const password = window.prompt("Enter your password to confirm");
+                  if (!password) return;
+                  setProfileError("");
+                  setProfileStatus("");
+                  try {
+                    await api.delete("/auth/account", { data: { password } });
+                    localStorage.removeItem("expenseEaseToken");
+                    setProfileStatus("Account deleted");
+                    onLogout();
+                  } catch (err) {
+                    setProfileError(errorText(err));
+                  }
+                }}
+              >
+                Delete account
+              </button>
             </div>
-            <button className="font-label-lg text-label-lg text-on-surface-variant hover:text-error px-space-xs py-space-xs transition-colors" onClick={onLogout}>
-              Log out
-            </button>
-          </div>
+          </details>
         </div>
       </div>
     </header>
@@ -833,13 +1128,30 @@ function EditExpense({ group, expense, onDone, onCancel }) {
   );
 }
 
-function RecordSettlement({ group, balances, onDone }) {
+function loadRazorpayCheckout() {
+  return new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve(window.Razorpay);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(window.Razorpay);
+    script.onerror = () => reject(new Error("Razorpay checkout could not be loaded"));
+    document.body.appendChild(script);
+  });
+}
+
+function RecordSettlement({ group, balances, onDone, currentUserId }) {
   const [error, setError] = useState("");
   const first = group.members[0]?.user.id;
   const second = group.members[1]?.user.id;
   const suggestion = balances?.simplifiedSettlements?.[0];
-  const defaultFrom = suggestion?.from ?? first;
-  const defaultTo = suggestion?.to ?? (second ?? first);
+  const defaultFrom = currentUserId ?? suggestion?.from ?? first;
+  const suggestedTo = suggestion?.to;
+  const defaultTo = suggestedTo && suggestedTo !== currentUserId
+    ? suggestedTo
+    : group.members.find((member) => member.user.id !== currentUserId)?.user.id ?? first;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -946,6 +1258,66 @@ function RecordSettlement({ group, balances, onDone }) {
             <span aria-hidden="true" className="material-symbols-outlined text-[18px]">check</span>
             Record
           </button>
+          <button
+            className="w-full h-10 rounded-lg border border-primary text-primary font-label-lg transition-colors"
+            type="button"
+            onClick={async (event) => {
+              setError("");
+              const formElement = event.currentTarget.closest("form");
+              if (!formElement) return;
+              const form = new FormData(formElement);
+              const fromUserId = Number(form.get("fromUserId"));
+              const toUserId = Number(form.get("toUserId"));
+              const amountPaise = Math.round(Number(form.get("amount")) * 100);
+              if (fromUserId !== currentUserId) {
+                setError("Sign in as the member making this payment.");
+                return;
+              }
+              try {
+                const result = await api.post(
+                  `/groups/${group.id}/payments/checkout`,
+                  {
+                    fromUserId,
+                    toUserId,
+                    amountPaise,
+                    currencyCode: group.currencyCode || "INR",
+                    note: form.get("note") || "",
+                  },
+                );
+                const Razorpay = await loadRazorpayCheckout();
+                const checkout = new Razorpay({
+                  key: result.data.keyId,
+                  amount: result.data.order.amount,
+                  currency: result.data.order.currency,
+                  name: "ExpenseEase",
+                  description: form.get("note") || "Group settlement",
+                  order_id: result.data.order.id,
+                  handler: async (paymentResponse) => {
+                    try {
+                      await api.post("/payments/razorpay/verify", paymentResponse);
+                      setError("");
+                      await onDone();
+                    } catch (err) {
+                      setError(errorText(err));
+                    }
+                  },
+                  modal: {
+                    ondismiss: () => setError("Payment was cancelled."),
+                  },
+                });
+                checkout.on("payment.failed", (paymentResponse) => {
+                  setError(
+                    paymentResponse.error?.description || "Razorpay payment failed.",
+                  );
+                });
+                checkout.open();
+              } catch (err) {
+                setError(errorText(err));
+              }
+            }}
+          >
+            Pay with Razorpay
+          </button>
         </form>
       </div>
     </section>
@@ -961,12 +1333,20 @@ function GroupDetail({ group, currentUserId, onBack }) {
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [settingsName, setSettingsName] = useState(group.name);
+  const [settingsDescription, setSettingsDescription] = useState(group.description || "");
+  const [recurringExpenses, setRecurringExpenses] = useState([]);
+  const [spendingReport, setSpendingReport] = useState(null);
+  const [receiptPreview, setReceiptPreview] = useState(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState(null);
 
   const myRole = currentGroup.members.find(
     (member) => member.user.id === currentUserId,
   )?.role;
   const canModify = (expense) =>
     myRole === "ADMIN" || expense.createdById === currentUserId;
+  const canUploadReceipt = (expense) =>
+    canModify(expense) || expense.paidById === currentUserId;
 
   const nameOf = (userId) =>
     currentGroup.members.find((member) => member.user.id === userId)
@@ -989,16 +1369,20 @@ function GroupDetail({ group, currentUserId, onBack }) {
   const refresh = async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     try {
-      const [list, balance, feed, groupData] = await Promise.all([
+      const [list, balance, feed, groupData, recurringData, reportData] = await Promise.all([
         api.get("/groups/" + currentGroup.id + "/expenses"),
         api.get("/groups/" + currentGroup.id + "/balances"),
         api.get("/groups/" + currentGroup.id + "/activity"),
         api.get("/groups/" + currentGroup.id),
+        api.get("/groups/" + currentGroup.id + "/recurring-expenses"),
+        api.get("/groups/" + currentGroup.id + "/spending-report"),
       ]);
       setCurrentGroup(groupData.data.group);
       setExpenses(list.data.expenses);
       setBalances(balance.data);
       setActivity(feed.data.activity);
+      setRecurringExpenses(recurringData.data.recurringExpenses);
+      setSpendingReport(reportData.data);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -1010,14 +1394,82 @@ function GroupDetail({ group, currentUserId, onBack }) {
     refresh(true);
   }, [currentGroup.id]);
 
+  useEffect(() => {
+    const previewUrl = receiptPreview?.url;
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [receiptPreview]);
+
   const TABS = [
     { id: "expenses", label: "Expenses" },
     { id: "balances", label: "Balances" },
     { id: "activity", label: "Activity" },
+    { id: "settings", label: "Settings" },
   ];
 
   return (
     <main className="w-full pt-16 bg-surface min-h-[calc(100vh-80px)]">
+      {receiptPreview && (
+        <div className="fixed inset-0 z-[100] bg-black/60 flex items-center justify-center p-4">
+          <section
+            aria-labelledby="receipt-preview-title"
+            aria-modal="true"
+            className="w-full max-w-3xl max-h-[90vh] overflow-auto rounded-xl bg-surface-container-lowest shadow-xl"
+            role="dialog"
+          >
+            <header className="flex items-center justify-between gap-4 p-4 border-b border-outline-variant/30">
+              <h2 id="receipt-preview-title" className="font-title-md text-title-md text-on-surface truncate">
+                {receiptPreview.filename}
+              </h2>
+              <button
+                aria-label="Close receipt preview"
+                className="h-9 w-9 shrink-0 rounded-lg border border-outline-variant text-on-surface"
+                onClick={() => setReceiptPreview(null)}
+                type="button"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined">close</span>
+              </button>
+            </header>
+            <div className="p-4 flex justify-center">
+              {receiptPreview.mimeType === "application/pdf" ? (
+                <iframe
+                  className="w-full h-[65vh] border border-outline-variant/30 rounded-lg"
+                  src={receiptPreview.url}
+                  title={`Preview of ${receiptPreview.filename}`}
+                />
+              ) : (
+                <img
+                  alt={`Preview of ${receiptPreview.filename}`}
+                  className="max-w-full max-h-[65vh] object-contain"
+                  src={receiptPreview.url}
+                />
+              )}
+            </div>
+            <footer className="flex justify-end gap-2 p-4 border-t border-outline-variant/30">
+              <button
+                className="h-10 px-4 rounded-lg border border-outline-variant text-on-surface"
+                onClick={() => setReceiptPreview(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="h-10 px-4 rounded-lg bg-primary text-on-primary"
+                onClick={() => {
+                  const link = document.createElement("a");
+                  link.href = receiptPreview.url;
+                  link.download = receiptPreview.filename;
+                  link.click();
+                }}
+                type="button"
+              >
+                Download receipt
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
       <div className="max-w-5xl mx-auto px-margin md:px-margin-md lg:px-space-xl py-space-lg">
         <button
           className="inline-flex items-center gap-1 font-label-lg text-label-lg text-primary hover:underline mb-space-md"
@@ -1103,33 +1555,169 @@ function GroupDetail({ group, currentUserId, onBack }) {
                                 <p className="font-body-sm text-body-sm text-on-surface-variant">
                                   {formatMoney(item.amountPaise)} · {item.category}
                                 </p>
+                                {item.receipts?.length > 0 && (
+                                  <div className="flex flex-wrap gap-2 mt-2">
+                                    {item.receipts.map((receipt) => (
+                                      <button
+                                        className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-outline-variant text-primary font-label-sm"
+                                        key={receipt.id}
+                                        type="button"
+                                        disabled={loadingReceiptId === receipt.id}
+                                        onClick={async () => {
+                                          setLoadingReceiptId(receipt.id);
+                                          try {
+                                            const response = await api.get(
+                                              `/receipts/${receipt.id}/download`,
+                                              { responseType: "blob" },
+                                            );
+                                            const url = URL.createObjectURL(response.data);
+                                            setReceiptPreview({
+                                              filename: receipt.filename,
+                                              mimeType: response.data.type || receipt.mimeType,
+                                              url,
+                                            });
+                                          } catch (err) {
+                                            setError(errorText(err));
+                                          } finally {
+                                            setLoadingReceiptId(null);
+                                          }
+                                        }}
+                                      >
+                                        <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                                          visibility
+                                        </span>
+                                        {loadingReceiptId === receipt.id ? "Opening…" : `Preview ${receipt.filename}`}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                {item.createdById !== currentUserId && (
+                                  <div className="flex items-center gap-2 mt-2">
+                                    <button
+                                      className="h-8 px-3 rounded-lg border border-outline-variant text-tertiary font-label-sm"
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await api.put(`/expenses/${item.id}/approval`, { status: "APPROVED" });
+                                          refresh();
+                                        } catch (err) {
+                                          setError(errorText(err));
+                                        }
+                                      }}
+                                    >
+                                      Approve
+                                    </button>
+                                    <button
+                                      className="h-8 px-3 rounded-lg border border-outline-variant text-error font-label-sm"
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await api.put(`/expenses/${item.id}/approval`, { status: "REJECTED" });
+                                          refresh();
+                                        } catch (err) {
+                                          setError(errorText(err));
+                                        }
+                                      }}
+                                    >
+                                      Reject
+                                    </button>
+                                  </div>
+                                )}
+                                <form
+                                  className="flex items-center gap-2 mt-2"
+                                  onSubmit={async (event) => {
+                                    event.preventDefault();
+                                    const form = new FormData(event.target);
+                                    const body = form.get("comment");
+                                    if (!body) return;
+                                    try {
+                                      await api.post(`/expenses/${item.id}/comments`, { body });
+                                      event.target.reset();
+                                      refresh();
+                                    } catch (err) {
+                                      setError(errorText(err));
+                                    }
+                                  }}
+                                >
+                                  <input
+                                    className="h-8 min-w-0 flex-1 px-2 rounded-lg border border-outline-variant text-body-sm"
+                                    name="comment"
+                                    placeholder="Add a comment"
+                                    maxLength={1000}
+                                  />
+                                  <button className="h-8 px-3 rounded-lg bg-primary text-on-primary text-label-sm" type="submit">
+                                    Post
+                                  </button>
+                                </form>
                               </div>
                               <div className="flex items-center gap-space-sm shrink-0">
                                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                                   Paid by {item.paidBy.name}
                                 </span>
-                                {canModify(item) && (
+                                {(canUploadReceipt(item) || canModify(item)) && (
                                   <div className="flex items-center gap-space-xs">
-                                    <button
-                                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-outline-variant text-on-surface-variant font-label-sm text-label-sm hover:bg-surface-container-low transition-colors"
-                                      onClick={() => setEditingId(item.id)}
-                                      type="button"
-                                    >
-                                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                                        edit
-                                      </span>
-                                      Edit
-                                    </button>
-                                    <button
-                                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-outline-variant text-error font-label-sm text-label-sm hover:bg-error-container transition-colors"
-                                      onClick={() => removeExpense(item)}
-                                      type="button"
-                                    >
-                                      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                                        delete
-                                      </span>
-                                      Delete
-                                    </button>
+                                    {canUploadReceipt(item) && (
+                                      <label className="inline-flex items-center h-8 px-3 rounded-lg border border-outline-variant text-on-surface-variant font-label-sm cursor-pointer hover:bg-surface-container-low transition-colors">
+                                        <span aria-hidden="true" className="material-symbols-outlined text-[16px] mr-1">
+                                          attach_file
+                                        </span>
+                                        Receipt
+                                        <input
+                                          type="file"
+                                          accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                                          className="hidden"
+                                          onChange={async (event) => {
+                                            const file = event.target.files?.[0];
+                                            if (!file) return;
+                                            if (file.size > 5 * 1024 * 1024) {
+                                              setError("Receipt must be 5 MB or smaller");
+                                              event.target.value = "";
+                                              return;
+                                            }
+                                            const form = new FormData();
+                                            form.append("receipt", file);
+                                            try {
+                                              const { data } = await api.post(`/expenses/${item.id}/receipts`, form, {
+                                                headers: { "Content-Type": "multipart/form-data" },
+                                              });
+                                              setError(
+                                                data.smsNotificationWarning
+                                                  ? "Receipt uploaded, but SMS alerts were not sent. Check Twilio settings and group members' phone numbers."
+                                                  : "",
+                                              );
+                                              await refresh();
+                                            } catch (err) {
+                                              setError(errorText(err));
+                                            }
+                                            event.target.value = "";
+                                          }}
+                                        />
+                                      </label>
+                                    )}
+                                    {canModify(item) && (
+                                      <>
+                                        <button
+                                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-outline-variant text-on-surface-variant font-label-sm text-label-sm hover:bg-surface-container-low transition-colors"
+                                          onClick={() => setEditingId(item.id)}
+                                          type="button"
+                                        >
+                                          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                                            edit
+                                          </span>
+                                          Edit
+                                        </button>
+                                        <button
+                                          className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-outline-variant text-error font-label-sm text-label-sm hover:bg-error-container transition-colors"
+                                          onClick={() => removeExpense(item)}
+                                          type="button"
+                                        >
+                                          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+                                            delete
+                                          </span>
+                                          Delete
+                                        </button>
+                                      </>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1217,6 +1805,7 @@ function GroupDetail({ group, currentUserId, onBack }) {
 
                 <RecordSettlement
                   balances={balances}
+                  currentUserId={currentUserId}
                   group={currentGroup}
                   key={`${balances?.simplifiedSettlements?.[0]?.from}-${balances?.simplifiedSettlements?.[0]?.to}`}
                   onDone={refresh}
@@ -1254,6 +1843,414 @@ function GroupDetail({ group, currentUserId, onBack }) {
                     No activity yet.
                   </p>
                 )}
+              </section>
+            )}
+
+            {tab === "settings" && (
+              <section className={`${card} p-space-md space-y-space-md`} aria-label="Group settings">
+                {spendingReport && (
+                  <div className="space-y-space-sm">
+                    <h2 className="font-title-md text-title-md text-on-surface">Monthly spending</h2>
+                    <p className="font-currency-md text-currency-md text-on-surface">
+                      {formatMoney(spendingReport.totalPaise)} total
+                    </p>
+                    {spendingReport.categories.length > 0 ? (
+                      <>
+                        <SpendingCharts
+                          categories={spendingReport.categories}
+                          daily={spendingReport.daily}
+                        />
+                        <ul className="space-y-space-xs">
+                          {spendingReport.categories.map((item) => (
+                            <li className="flex items-center justify-between gap-3" key={item.category}>
+                              <span className="font-body-md text-on-surface">{item.category}</span>
+                              <span className="font-body-md text-on-surface-variant">{formatMoney(item.amountPaise)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <p className="font-body-sm text-on-surface-variant">No expenses this month.</p>
+                    )}
+                    {spendingReport.budgets.length > 0 && (
+                      <ul className="space-y-space-xs pt-2">
+                        {spendingReport.budgets.map((budget) => (
+                          <li className="p-2 rounded-lg bg-surface-container-low" key={budget.category}>
+                            <div className="flex justify-between gap-3">
+                              <span className="font-label-md text-on-surface">{budget.category}</span>
+                              <span className={budget.remainingPaise < 0 ? "text-error" : "text-on-surface-variant"}>
+                                {formatMoney(budget.spentPaise)} / {formatMoney(budget.limitPaise)}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {myRole === "ADMIN" && (
+                  <form
+                    className="space-y-space-sm"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.target);
+                      setError("");
+                      try {
+                        await api.put(`/groups/${currentGroup.id}/currency`, {
+                          currencyCode: form.get("group-currency"),
+                        });
+                        await refresh();
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    <h2 className="font-title-md text-title-md text-on-surface">Group currency</h2>
+                    <label className={fieldLabel} htmlFor="group-currency">Currency</label>
+                    <select
+                      className={textInput}
+                      id="group-currency"
+                      name="group-currency"
+                      defaultValue={currentGroup.currencyCode || "INR"}
+                    >
+                      <option value="INR">INR - Indian Rupee</option>
+                      <option value="USD">USD - US Dollar</option>
+                      <option value="EUR">EUR - Euro</option>
+                      <option value="GBP">GBP - British Pound</option>
+                    </select>
+                    <button className={primaryButton} type="submit">Save currency</button>
+                  </form>
+                )}
+
+                {myRole === "ADMIN" && (
+                  <form
+                    className="space-y-space-sm"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.target);
+                      setError("");
+                      try {
+                        await api.put(`/groups/${currentGroup.id}/budgets`, {
+                          category: form.get("budget-category"),
+                          limitPaise: Math.round(Number(form.get("budget-limit")) * 100),
+                          month: form.get("budget-month") || new Date().toISOString().slice(0, 7),
+                        });
+                        await refresh();
+                        event.target.reset();
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    <h2 className="font-title-md text-title-md text-on-surface">Set category budget</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+                      <div>
+                        <label className={fieldLabel} htmlFor="budget-category">Category</label>
+                        <input className={textInput} id="budget-category" name="budget-category" required />
+                      </div>
+                      <div>
+                        <label className={fieldLabel} htmlFor="budget-limit">Monthly limit (₹)</label>
+                        <input className={textInput} id="budget-limit" name="budget-limit" type="number" min="0.01" step="0.01" required />
+                      </div>
+                      <div>
+                        <label className={fieldLabel} htmlFor="budget-month">Month</label>
+                        <input className={textInput} id="budget-month" name="budget-month" type="month" />
+                      </div>
+                    </div>
+                    <button className={primaryButton} type="submit">Save budget</button>
+                  </form>
+                )}
+
+                {myRole === "ADMIN" && (
+                  <form
+                    className="space-y-space-sm"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      const form = new FormData(event.target);
+                      setError("");
+                      try {
+                        const splitType = form.get("recurring-split");
+                        const memberCount = currentGroup.members.length;
+                        const remainder = 100 % memberCount;
+                        await api.post(`/groups/${currentGroup.id}/recurring-expenses`, {
+                          description: form.get("recurring-description"),
+                          amountPaise: Math.round(Number(form.get("recurring-amount")) * 100),
+                          category: form.get("recurring-category") || "General",
+                          paidById: Number(form.get("recurring-payer")),
+                          splitType,
+                          participants: currentGroup.members.map((member, index) => ({
+                            userId: member.user.id,
+                            ...(splitType === "PERCENT"
+                              ? { percent: Math.floor(100 / memberCount) + (index < remainder ? 1 : 0) }
+                              : {}),
+                          })),
+                          frequency: form.get("recurring-frequency"),
+                          nextRunAt: new Date(form.get("recurring-next-run")).toISOString(),
+                        });
+                        event.target.reset();
+                        await refresh();
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    <h2 className="font-title-md text-title-md text-on-surface">Recurring expense</h2>
+                    <label className={fieldLabel} htmlFor="recurring-description">Description</label>
+                    <input className={textInput} id="recurring-description" name="recurring-description" required />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+                      <div>
+                        <label className={fieldLabel} htmlFor="recurring-amount">Amount (₹)</label>
+                        <input className={textInput} id="recurring-amount" name="recurring-amount" type="number" min="0.01" step="0.01" required />
+                      </div>
+                      <div>
+                        <label className={fieldLabel} htmlFor="recurring-category">Category</label>
+                        <input className={textInput} id="recurring-category" name="recurring-category" defaultValue="General" required />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+                      <div>
+                        <label className={fieldLabel} htmlFor="recurring-payer">Payer</label>
+                        <select className={textInput} id="recurring-payer" name="recurring-payer">
+                          {currentGroup.members.map((member) => (
+                            <option key={member.user.id} value={member.user.id}>{member.user.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={fieldLabel} htmlFor="recurring-split">Split</label>
+                        <select className={textInput} id="recurring-split" name="recurring-split">
+                          <option value="EQUAL">Equal</option>
+                          <option value="PERCENT">Percentage</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={fieldLabel} htmlFor="recurring-frequency">Frequency</label>
+                        <select className={textInput} id="recurring-frequency" name="recurring-frequency">
+                          <option value="DAILY">Daily</option>
+                          <option value="WEEKLY">Weekly</option>
+                          <option value="MONTHLY">Monthly</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label className={fieldLabel} htmlFor="recurring-next-run">Next run</label>
+                    <input className={textInput} id="recurring-next-run" name="recurring-next-run" type="datetime-local" required />
+                    <button className={primaryButton} type="submit">Create recurring expense</button>
+                  </form>
+                )}
+
+                {recurringExpenses.length > 0 && (
+                  <div>
+                    <h2 className="font-title-md text-title-md text-on-surface mb-space-sm">Schedules</h2>
+                    <ul className="space-y-space-xs">
+                      {recurringExpenses.map((item) => (
+                        <li className="flex items-center justify-between gap-3 p-2 rounded-lg bg-surface-container-low" key={item.id}>
+                          <div>
+                            <p className="font-body-md text-on-surface">{item.description}</p>
+                            <p className="font-body-sm text-on-surface-variant">
+                              {item.frequency.toLowerCase()} · {formatMoney(item.amountPaise)}
+                            </p>
+                          </div>
+                          {myRole === "ADMIN" && (
+                            <button
+                              className="font-label-sm text-primary"
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/recurring-expenses/${item.id}`, { active: !item.active });
+                                await refresh();
+                              }}
+                            >
+                              {item.active ? "Pause" : "Resume"}
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {myRole === "ADMIN" && (
+                  <form
+                    className="space-y-space-sm"
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setError("");
+                      try {
+                        await api.put(`/groups/${currentGroup.id}`, {
+                          name: settingsName,
+                          description: settingsDescription,
+                        });
+                        await refresh();
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    <h2 className="font-title-md text-title-md text-on-surface">Edit group</h2>
+                    <label className={fieldLabel} htmlFor="settings-name">Group name</label>
+                    <input
+                      className={textInput}
+                      id="settings-name"
+                      value={settingsName}
+                      minLength={2}
+                      maxLength={100}
+                      required
+                      onChange={(event) => setSettingsName(event.target.value)}
+                    />
+                    <label className={fieldLabel} htmlFor="settings-description">Description</label>
+                    <textarea
+                      className={`${textInput} h-24 py-2`}
+                      id="settings-description"
+                      value={settingsDescription}
+                      maxLength={500}
+                      onChange={(event) => setSettingsDescription(event.target.value)}
+                    />
+                    <button className={primaryButton} type="submit">Save group</button>
+                  </form>
+                )}
+
+                <div>
+                  <h2 className="font-title-md text-title-md text-on-surface mb-space-sm">Members</h2>
+                  <ul className="divide-y divide-outline-variant/30">
+                    {currentGroup.members.map((member) => (
+                      <li className="py-space-sm flex items-center justify-between gap-space-sm" key={member.user.id}>
+                        <span className="font-body-md text-body-md text-on-surface">
+                          {member.user.name} <span className="text-on-surface-variant">({member.role})</span>
+                        </span>
+                        {myRole === "ADMIN" && member.user.id !== currentUserId && (
+                          <div className="flex gap-2">
+                            <button
+                              className="font-label-sm text-label-sm text-primary hover:underline"
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.patch(
+                                    `/groups/${currentGroup.id}/members/${member.user.id}/role`,
+                                    { role: member.role === "ADMIN" ? "MEMBER" : "ADMIN" },
+                                  );
+                                  await refresh();
+                                } catch (err) {
+                                  setError(errorText(err));
+                                }
+                              }}
+                            >
+                              {member.role === "ADMIN" ? "Make member" : "Make admin"}
+                            </button>
+                            <button
+                              className="font-label-sm text-label-sm text-error hover:underline"
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Remove ${member.user.name}?`)) return;
+                                try {
+                                  await api.delete(`/groups/${currentGroup.id}/members/${member.user.id}`);
+                                  await refresh();
+                                } catch (err) {
+                                  setError(errorText(err));
+                                }
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className="h-10 px-4 rounded-lg border border-outline-variant text-on-surface"
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const response = await api.get(`/groups/${currentGroup.id}/export.csv`, { responseType: "blob" });
+                        const url = URL.createObjectURL(response.data);
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.download = `group-${currentGroup.id}.csv`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    Export CSV
+                  </button>
+                  <button
+                    className="h-10 px-4 rounded-lg border border-outline-variant text-on-surface"
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const response = await api.get(
+                          `/groups/${currentGroup.id}/spending-report.pdf`,
+                          { responseType: "blob" },
+                        );
+                        const url = URL.createObjectURL(response.data);
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.download = `group-${currentGroup.id}-spending.pdf`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      } catch (err) {
+                        setError(errorText(err));
+                      }
+                    }}
+                  >
+                    Export PDF
+                  </button>
+                  {myRole === "ADMIN" && (
+                    <>
+                      <button
+                        className="h-10 px-4 rounded-lg border border-outline-variant text-on-surface"
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.post(`/groups/${currentGroup.id}/${currentGroup.archivedAt ? "unarchive" : "archive"}`);
+                            await refresh();
+                          } catch (err) {
+                            setError(errorText(err));
+                          }
+                        }}
+                      >
+                        {currentGroup.archivedAt ? "Unarchive group" : "Archive group"}
+                      </button>
+                      <button
+                        className="h-10 px-4 rounded-lg bg-error text-on-error"
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm("Delete this group and all its data?")) return;
+                          try {
+                            await api.delete(`/groups/${currentGroup.id}`);
+                            onBack();
+                          } catch (err) {
+                            setError(errorText(err));
+                          }
+                        }}
+                      >
+                        Delete group
+                      </button>
+                    </>
+                  )}
+                  {myRole !== "ADMIN" && (
+                    <button
+                      className="h-10 px-4 rounded-lg border border-outline-variant text-on-surface"
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm("Leave this group?")) return;
+                        try {
+                          await api.delete(`/groups/${currentGroup.id}/members/${currentUserId}`);
+                          onBack();
+                        } catch (err) {
+                          setError(errorText(err));
+                        }
+                      }}
+                    >
+                      Leave group
+                    </button>
+                  )}
+                </div>
               </section>
             )}
           </div>
@@ -1317,6 +2314,30 @@ export default function App() {
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [authMode, setAuthMode] = useState("login");
   const [loadingGroups, setLoadingGroups] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const resetToken = new URLSearchParams(window.location.search).get("resetToken");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetDone, setResetDone] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const load = async () => {
     setLoadingGroups(true);
@@ -1339,6 +2360,15 @@ export default function App() {
     }
   };
 
+  const loadNotifications = async () => {
+    try {
+      const result = await api.get("/notifications");
+      setNotifications(result.data.notifications);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
   useEffect(() => {
     if (localStorage.getItem("expenseEaseToken")) {
       api
@@ -1352,8 +2382,51 @@ export default function App() {
     if (user) {
       load();
       loadSummary();
+      loadNotifications();
     }
   }, [user]);
+
+  if (!user && resetToken)
+    return (
+      <main className="min-h-screen bg-surface flex items-center justify-center p-4">
+        <form
+          aria-label="Set new password"
+          className={`${card} p-6 w-full max-w-md space-y-4`}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setResetError("");
+            setResetDone("");
+            try {
+              await api.post("/auth/reset-password", {
+                token: resetToken,
+                password: resetPassword,
+              });
+              setResetDone("Password updated. You can log in now.");
+              window.history.replaceState({}, "", window.location.pathname);
+            } catch (err) {
+              setResetError(errorText(err));
+            }
+          }}
+        >
+          <h1 className="font-headline-sm text-headline-sm text-on-surface">Set a new password</h1>
+          {resetError && <ErrorNote>{resetError}</ErrorNote>}
+          {resetDone && <p role="status" className="font-body-md text-body-md text-tertiary">{resetDone}</p>}
+          <label className={fieldLabel} htmlFor="new-password">New password</label>
+          <input
+            className={textInput}
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            maxLength={200}
+            required
+            value={resetPassword}
+            onChange={(event) => setResetPassword(event.target.value)}
+          />
+          <button className={primaryButton} type="submit">Update password</button>
+        </form>
+      </main>
+    );
 
   if (!user)
     return (
@@ -1406,12 +2479,45 @@ export default function App() {
       resetKey="dashboard"
     >
     <>
-      <Header user={user} onLogout={() => {
-        localStorage.removeItem("expenseEaseToken");
-        setUser(null);
-      }} />
+      <Header
+        user={user}
+        notifications={notifications}
+        onProfileUpdated={(updatedUser) => setUser(updatedUser)}
+        onReadNotification={async (notification) => {
+          if (!notification.readAt) {
+            await api.patch(`/notifications/${notification.id}/read`);
+            loadNotifications();
+          }
+        }}
+        onReadAll={async () => {
+          await api.post("/notifications/read-all");
+          loadNotifications();
+        }}
+        onLogout={() => {
+          localStorage.removeItem("expenseEaseToken");
+          setUser(null);
+        }}
+      />
       <main className="w-full pt-16 bg-surface min-h-[calc(100vh-80px)]">
         <div className="max-w-5xl mx-auto px-margin md:px-margin-md lg:px-space-xl py-space-lg">
+
+          {!isOnline && (
+            <div role="status" className="mb-4 p-3 rounded-lg bg-error-container text-on-error-container font-body-sm">
+              You are offline. Previously cached screens remain available.
+            </div>
+          )}
+          {installPrompt && (
+            <button
+              type="button"
+              className="mb-4 h-10 px-4 rounded-lg border border-primary text-primary font-label-lg"
+              onClick={async () => {
+                await installPrompt.prompt();
+                setInstallPrompt(null);
+              }}
+            >
+              Install ExpenseEase
+            </button>
+          )}
           
           <DashboardSummary summary={dashboardSummary} user={user} />
           

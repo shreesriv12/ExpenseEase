@@ -29,6 +29,7 @@ describe("group service", () => {
   });
   it("requires a registered user and prevents duplicates", async () => {
     prisma.groupMember.findUnique.mockResolvedValueOnce({ role: "ADMIN" });
+    prisma.group.findUnique.mockResolvedValue({ archivedAt: null });
     prisma.user.findUnique.mockResolvedValue({ id: 8 });
     prisma.groupMember.findUnique.mockResolvedValueOnce({ userId: 8 });
     await expect(

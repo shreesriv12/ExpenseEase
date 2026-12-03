@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma.js";
+import { assertGroupWritable } from "./groupAdmin.js";
 
 function httpError(status, code, message) {
   return Object.assign(new Error(message), { status, code });
@@ -54,6 +55,7 @@ export async function addMember(groupId, actorId, email) {
   const actor = await requireMembership(groupId, actorId);
   if (actor.role !== "ADMIN")
     throw httpError(403, "FORBIDDEN", "Only group admins can add members");
+  await assertGroupWritable(groupId);
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user)
     throw httpError(

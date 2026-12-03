@@ -1,6 +1,10 @@
 import { prisma } from "../config/prisma.js";
 import { calculateSplits } from "./splits.js";
 import { requireMembership } from "./groups.js";
+import { assertGroupWritable } from "./groupAdmin.js";
+import { createNotifications } from "./notifications.js";
+import { checkBudgetAfterExpense } from "./budgetsAndReports.js";
+import { convertToGroupCurrency, normalizeCurrency } from "./currencies.js";
 const fail = (status, code, message) =>
   Object.assign(new Error(message), { status, code });
 async function people(groupId, paidById, participants) {
@@ -37,15 +41,24 @@ export async function listExpenses(groupId, userId) {
     include: {
       splits: true,
       paidBy: { select: { id: true, name: true, email: true } },
+      receipts: {
+        select: { id: true, filename: true, uploadedById: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      },
     },
     orderBy: { date: "desc" },
   });
 }
 export async function createExpense(groupId, userId, data) {
   await requireMembership(groupId, userId);
+  await assertGroupWritable(groupId);
+  const currencyCode = normalizeCurrency(data.currencyCode || "INR");
+  const converted = await convertToGroupCurrency(groupId, currencyCode, data.amountPaise);
+  data.amountPaise = converted.baseAmountMinor;
+  data.currencyCode = converted.currencyCode;
   await people(groupId, data.paidById, data.participants);
   const splits = splitsFor(data);
-  return prisma.$transaction(async (tx) => {
+  const expense = await prisma.$transaction(async (tx) => {
     const expense = await tx.expense.create({
       data: {
         groupId,
@@ -56,6 +69,9 @@ export async function createExpense(groupId, userId, data) {
         paidById: data.paidById,
         createdById: userId,
         splitType: data.splitType,
+        currencyCode,
+        originalAmountMinor: converted.originalAmountMinor,
+        exchangeRateMicros: converted.exchangeRateMicros,
         splits: {
           create: splits.map((s) => ({
             ...s,
@@ -78,15 +94,30 @@ export async function createExpense(groupId, userId, data) {
     });
     return expense;
   });
+  const members = await prisma.groupMember.findMany({
+    where: { groupId },
+    select: { userId: true },
+  });
+  await createNotifications(
+    members.map((member) => member.userId),
+    "EXPENSE_CREATED",
+    `Expense added: ${data.description}`,
+  );
+  await checkBudgetAfterExpense(groupId, expense);
+  return expense;
 }
 export async function updateExpense(id, userId, data) {
   const { expense, membership } = await access(id, userId);
+  await assertGroupWritable(expense.groupId);
   if (expense.createdById !== userId && membership.role !== "ADMIN")
     throw fail(
       403,
       "FORBIDDEN",
       "Only the creator or group admin can edit this expense",
     );
+  const currencyCode = normalizeCurrency(data.currencyCode || expense.currencyCode || "INR");
+  const converted = await convertToGroupCurrency(expense.groupId, currencyCode, data.amountPaise);
+  data.amountPaise = converted.baseAmountMinor;
   await people(expense.groupId, data.paidById, data.participants);
   const splits = splitsFor(data);
   return prisma.$transaction(async (tx) => {
@@ -125,6 +156,7 @@ export async function updateExpense(id, userId, data) {
 }
 export async function deleteExpense(id, userId) {
   const { expense, membership } = await access(id, userId);
+  await assertGroupWritable(expense.groupId);
   if (expense.createdById !== userId && membership.role !== "ADMIN")
     throw fail(
       403,

@@ -3,12 +3,13 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/re
 import App from "./App.jsx";
 
 const { api, calls, configure, reset } = vi.hoisted(() => {
-  const calls = { get: [], post: [], put: [], del: [] };
+  const calls = { get: [], post: [], put: [], patch: [], del: [] };
   const api = {
     get: vi.fn(),
     post: vi.fn(),
     put: vi.fn(),
     delete: vi.fn(),
+    patch: vi.fn(),
   };
 
   const reset = () => {
@@ -16,6 +17,7 @@ const { api, calls, configure, reset } = vi.hoisted(() => {
     calls.post.length = 0;
     calls.put.length = 0;
     calls.del.length = 0;
+    calls.patch.length = 0;
   };
 
   const configure = (routes) => {
@@ -41,6 +43,10 @@ const { api, calls, configure, reset } = vi.hoisted(() => {
     api.delete.mockImplementation((url) => {
       calls.del.push(url);
       return Promise.resolve({ data: check("delete", url) });
+    });
+    api.patch.mockImplementation((url, body) => {
+      calls.patch.push([url, body]);
+      return Promise.resolve({ data: check("patch", url) });
     });
   };
 
@@ -83,6 +89,7 @@ const groupRoutes = (list = [expense()], g = group) => ({
   get: {
     "/auth/me": { user },
     "/groups": { groups: [g] },
+    "/notifications": { notifications: [] },
     "/dashboard/summary": { youOwePaise: 5000, youAreOwedPaise: 0 },
     "/groups/10": { group: g },
     "/groups/10/expenses": { expenses: list },
@@ -94,6 +101,15 @@ const groupRoutes = (list = [expense()], g = group) => ({
       simplifiedSettlements: [{ from: 1, to: 2, amount: 5000 }],
     },
     "/groups/10/activity": { activity: [] },
+    "/groups/10/recurring-expenses": { recurringExpenses: [] },
+    "/groups/10/spending-report": {
+      month: "2026-12-01",
+      totalPaise: 60000,
+      categories: [{ category: "Food", amountPaise: 60000 }],
+      daily: [],
+      budgets: [],
+    },
+    "/groups/10/spending-report.pdf": new Blob(["pdf"], { type: "application/pdf" }),
   },
   post: {
     "/auth/login": { token: "t", user },
@@ -127,6 +143,7 @@ afterEach(() => {
   localStorage.clear();
   reset();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("authentication screens", () => {
@@ -298,6 +315,29 @@ describe("expense form", () => {
 });
 
 describe("expense management", () => {
+  it("previews a group receipt and offers a separate download action", async () => {
+    const routes = groupRoutes([
+      expense({
+        receipts: [{ id: 55, filename: "receipt.png", mimeType: "image/png" }],
+      }),
+    ]);
+    routes.get["/receipts/55/download"] = new Blob(["image"], { type: "image/png" });
+    configure(routes);
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn(() => "blob:receipt-preview"),
+      revokeObjectURL: vi.fn(),
+    });
+
+    await login();
+    await openGroup();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview receipt.png" }));
+
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(await screen.findByAltText("Preview of receipt.png")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download receipt" })).toBeTruthy();
+    expect(calls.get).toContain("/receipts/55/download");
+  });
+
   it("edits an expense and sends the updated amount in paise", async () => {
     configure(groupRoutes());
     await login();
@@ -379,5 +419,19 @@ describe("balances and settlement", () => {
         calls.post.some(([url]) => url === "/groups/10/settlements"),
       ).toBe(true),
     );
+  });
+});
+
+describe("spending charts", () => {
+  it("shows category spending in the monthly report", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    configure(groupRoutes());
+    await login();
+    await openGroup();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+
+    expect(await screen.findByText("Monthly spending")).toBeTruthy();
+    expect(screen.getByText("Spending by category")).toBeTruthy();
+    expect(screen.getByLabelText("Doughnut chart of spending by category")).toBeTruthy();
   });
 });

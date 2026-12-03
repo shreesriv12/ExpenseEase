@@ -14,6 +14,7 @@ const input = z
     paidById: z.number().int().positive(),
     splitType: z.enum(["EQUAL", "EXACT", "PERCENT"]),
     participants: z.array(participant).min(1),
+    currencyCode: z.string().trim().min(3).max(3).optional(),
   })
   .superRefine((data, ctx) => {
     if (

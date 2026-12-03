@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const prisma = {
   groupMember: { findUnique: vi.fn(), findMany: vi.fn() },
   expense: { findUnique: vi.fn() },
+  group: { findUnique: vi.fn() },
 };
 vi.mock("../src/config/prisma.js", () => ({ prisma }));
 const expenses = await import("../src/services/expenses.js");
@@ -20,6 +21,7 @@ describe("expense authorization", () => {
       createdById: 7,
     });
     prisma.groupMember.findUnique.mockResolvedValue({ role: "MEMBER" });
+    prisma.group.findUnique.mockResolvedValue({ archivedAt: null });
     await expect(expenses.updateExpense(3, 2, {})).rejects.toMatchObject({
       status: 403,
     });
