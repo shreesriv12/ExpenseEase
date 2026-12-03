@@ -1394,12 +1394,112 @@ function GroupDetail({ group, currentUserId, onBack }) {
     refresh(true);
   }, [currentGroup.id]);
 
+<<<<<<< HEAD
   useEffect(() => {
     const previewUrl = receiptPreview?.url;
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [receiptPreview]);
+=======
+  const handleExportPdf = () => {
+    const esc = (val) =>
+      String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const totalPaise = expenses.reduce((sum, e) => sum + (e.amountPaise || 0), 0);
+    const memberBalances = balances?.members || [];
+    const settlements = balances?.simplifiedSettlements || [];
+
+    const balanceRows = memberBalances
+      .map(
+        (m) => `<tr>
+          <td>${esc(m.user?.name || "Member")}</td>
+          <td style="text-align:right;font-weight:600;color:${m.netPaise >= 0 ? "#15803d" : "#b91c1c"}">
+            ${m.netPaise >= 0 ? "+" : ""}${esc(formatMoney(m.netPaise))}
+          </td>
+        </tr>`,
+      )
+      .join("");
+
+    const settlementRows = settlements.length
+      ? settlements
+          .map(
+            (s) => `<li><strong>${esc(nameOf(s.from))}</strong> pays <strong>${esc(nameOf(s.to))}</strong> ${esc(formatMoney(s.amount))}</li>`,
+          )
+          .join("")
+      : "<li>All balances are settled.</li>";
+
+    const expenseRows = expenses.length
+      ? expenses
+          .map(
+            (e) => `<tr>
+              <td>${esc(new Date(e.date || e.expenseDate || e.createdAt).toLocaleDateString())}</td>
+              <td>${esc(e.description)}</td>
+              <td>${esc(e.category || "General")}</td>
+              <td>${esc(e.paidBy?.name || "Member")}</td>
+              <td style="text-align:right">${esc(formatMoney(e.amountPaise))}</td>
+            </tr>`,
+          )
+          .join("")
+      : `<tr><td colspan="5" style="text-align:center;color:#64748b">No expenses recorded.</td></tr>`;
+
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(currentGroup.name)} - ExpenseEase Report</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #0f172a; margin: 32px; line-height: 1.45; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: #475569; margin: 0 0 16px; font-size: 13px; }
+    .meta { display: flex; gap: 24px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px 16px; border-radius: 8px; margin-bottom: 24px; font-size: 13px; }
+    h2 { font-size: 15px; margin: 24px 0 8px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; }
+    ul { margin: 8px 0 16px; padding-left: 20px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>ExpenseEase — Group Expense Summary Report</h1>
+  <p class="sub">${esc(currentGroup.name)} · ${esc(currentGroup.description || "Shared group expenses")}</p>
+  <div class="meta">
+    <div><strong>Generated:</strong> ${esc(new Date().toLocaleString())}</div>
+    <div><strong>Members:</strong> ${currentGroup.members.length}</div>
+    <div><strong>Expenses:</strong> ${expenses.length}</div>
+    <div><strong>Total Spent:</strong> ${esc(formatMoney(totalPaise))}</div>
+  </div>
+  <h2>Member Net Balances</h2>
+  <table>
+    <thead><tr><th>Member</th><th style="text-align:right">Net Balance</th></tr></thead>
+    <tbody>${balanceRows}</tbody>
+  </table>
+  <h2>Suggested Settlements</h2>
+  <ul>${settlementRows}</ul>
+  <h2>Expense Breakdown</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Paid By</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody>${expenseRows}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) {
+      setError("Please allow pop-ups to export the PDF report.");
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+>>>>>>> dd067810fa3111ef82a2269de02a367546aa5984
 
   const TABS = [
     { id: "expenses", label: "Expenses" },
@@ -1482,13 +1582,25 @@ function GroupDetail({ group, currentUserId, onBack }) {
           All groups
         </button>
 
-        <div className={`${card} p-space-lg mb-space-lg`}>
-          <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
-            {currentGroup.name}
-          </h1>
-          <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-            {currentGroup.description || "Shared group expenses"}
-          </p>
+        <div className={`${card} p-space-lg mb-space-lg flex flex-wrap items-start justify-between gap-space-md`}>
+          <div>
+            <h1 className="font-headline-md text-headline-md text-on-surface tracking-tight">
+              {currentGroup.name}
+            </h1>
+            <p className="font-body-md text-body-md text-on-surface-variant mt-1">
+              {currentGroup.description || "Shared group expenses"}
+            </p>
+          </div>
+          <button
+            className="print:hidden inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low transition-colors"
+            onClick={handleExportPdf}
+            type="button"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+              picture_as_pdf
+            </span>
+            Export PDF
+          </button>
         </div>
 
         <ErrorNote>{error}</ErrorNote>

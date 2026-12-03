@@ -20,7 +20,7 @@ async function main() {
   await prisma.group.create({
     data: {
       name: "Goa Weekend Demo",
-      description: "Sample data for local development and mid-semester demonstration.",
+      description: "Shared group expenses and settlements.",
       createdById: aarav.id,
       members: { create: [{ userId: aarav.id, role: "ADMIN" }, { userId: diya.id }, { userId: kabir.id }] },
       expenses: { create: [

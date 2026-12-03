@@ -25,14 +25,14 @@ async function main() {
     where: { name: "Goa Weekend Demo", createdById: aarav.id },
   });
   if (existing) {
-    console.info("Demo data already exists; no records were changed.");
+    console.info("Sample data already exists; no records were changed.");
     return;
   }
 
   await prisma.group.create({
     data: {
-      name: "Goa Weekend Demo",
-      description: "Sample data for local development and mid-semester demonstration.",
+      name: "Goa Weekend Trip",
+      description: "Shared group expenses and settlements.",
       createdById: aarav.id,
       members: {
         create: [
@@ -109,7 +109,7 @@ async function main() {
     },
   });
 
-  console.info("Demo data created.");
+  console.info("Sample data created.");
   console.info("Accounts: aarav.demo@expenseease.local, diya.demo@expenseease.local, kabir.demo@expenseease.local");
   console.info(`Development-only password for all accounts: ${password}`);
 }
